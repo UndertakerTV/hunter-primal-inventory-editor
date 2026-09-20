@@ -1,0 +1,305 @@
+{
+  "slots": [
+    {
+      "id": 1,
+      "name": "Backpack",
+      "name_de": "Rucksack",
+      "tab": "both",
+      "type": "container",
+      "category": "backpack",
+      "allowed_categories": ["all"],
+      "rect": {
+        "x": 300,
+        "y": 365,
+        "w": 760,
+        "h": 295
+      }
+    },
+    {
+      "id": 2,
+      "name": "Primary Weapon",
+      "name_de": "Primärwaffe",
+      "tab": "equipment",
+      "type": "single",
+      "category": "weapon",
+      "allowed_categories": ["weapon"],
+      "placeholder": "Waffe 1",
+      "rect": {
+        "x": 320,
+        "y": 75,
+        "w": 175,
+        "h": 66
+      }
+    },
+    {
+      "id": 3,
+      "name": "Secondary Weapon",
+      "name_de": "Sekundärwaffe",
+      "tab": "equipment",
+      "type": "single",
+      "category": "weapon",
+      "allowed_categories": ["weapon"],
+      "placeholder": "Waffe 2",
+      "rect": {
+        "x": 320,
+        "y": 155,
+        "w": 175,
+        "h": 66
+      }
+    },
+    {
+      "id": 4,
+      "name": "Tertiary Weapon / Sidearm",
+      "name_de": "Tertiärwaffe / Nahkampf",
+      "tab": "equipment",
+      "type": "single",
+      "category": "weapon",
+      "allowed_categories": ["weapon"],
+      "placeholder": "Waffe 3 / Nahkampf",
+      "rect": {
+        "x": 320,
+        "y": 235,
+        "w": 175,
+        "h": 66
+      }
+    },
+    {
+      "id": 8,
+      "name": "Primary Ammo",
+      "name_de": "Primär-Munition",
+      "tab": "equipment",
+      "type": "single",
+      "category": "ammo",
+      "allowed_categories": ["ammo"],
+      "linked_weapon_slot": 2,
+      "placeholder": "Munition",
+      "rect": {
+        "x": 510,
+        "y": 75,
+        "w": 66,
+        "h": 66
+      }
+    },
+    {
+      "id": 9,
+      "name": "Secondary Ammo",
+      "name_de": "Sekundär-Munition",
+      "tab": "equipment",
+      "type": "single",
+      "category": "ammo",
+      "allowed_categories": ["ammo"],
+      "linked_weapon_slot": 3,
+      "placeholder": "Munition",
+      "rect": {
+        "x": 510,
+        "y": 155,
+        "w": 66,
+        "h": 66
+      }
+    },
+    {
+      "id": 10,
+      "name": "Tertiary Ammo",
+      "name_de": "Tertiär-Munition",
+      "tab": "equipment",
+      "type": "single",
+      "category": "ammo",
+      "allowed_categories": ["ammo"],
+      "linked_weapon_slot": 4,
+      "placeholder": "Munition",
+      "rect": {
+        "x": 510,
+        "y": 235,
+        "w": 66,
+        "h": 66
+      }
+    },
+    {
+      "id": 5,
+      "name": "Primary Scope",
+      "name_de": "Primär-Zielfernrohr",
+      "tab": "equipment",
+      "type": "single",
+      "category": "scope",
+      "allowed_categories": ["scope"],
+      "linked_weapon_slot": 2,
+      "placeholder": "Scope",
+      "rect": {
+        "x": 590,
+        "y": 75,
+        "w": 66,
+        "h": 66
+      }
+    },
+    {
+      "id": 6,
+      "name": "Secondary Scope",
+      "name_de": "Sekundär-Zielfernrohr",
+      "tab": "equipment",
+      "type": "single",
+      "category": "scope",
+      "allowed_categories": ["scope"],
+      "linked_weapon_slot": 3,
+      "placeholder": "Scope",
+      "rect": {
+        "x": 590,
+        "y": 155,
+        "w": 66,
+        "h": 66
+      }
+    },
+    {
+      "id": 7,
+      "name": "Tertiary Scope",
+      "name_de": "Tertiär-Zielfernrohr",
+      "tab": "equipment",
+      "type": "single",
+      "category": "scope",
+      "allowed_categories": ["scope"],
+      "linked_weapon_slot": 4,
+      "placeholder": "Scope",
+      "rect": {
+        "x": 590,
+        "y": 235,
+        "w": 66,
+        "h": 66
+      }
+    },
+    {
+      "id": 11,
+      "name": "Equipment 1",
+      "name_de": "Ausrüstung 1",
+      "tab": "equipment",
+      "type": "single",
+      "category": "equipment",
+      "allowed_categories": ["equipment", "consumable", "caller"],
+      "placeholder": "Tool 1",
+      "rect": {
+        "x": 730,
+        "y": 75,
+        "w": 66,
+        "h": 66
+      }
+    },
+    {
+      "id": 12,
+      "name": "Equipment 2",
+      "name_de": "Ausrüstung 2",
+      "tab": "equipment",
+      "type": "single",
+      "category": "equipment",
+      "allowed_categories": ["equipment", "consumable", "caller"],
+      "placeholder": "Tool 2",
+      "rect": {
+        "x": 810,
+        "y": 75,
+        "w": 66,
+        "h": 66
+      }
+    },
+    {
+      "id": 24,
+      "name": "Glasses",
+      "name_de": "Brille",
+      "tab": "clothing",
+      "type": "single",
+      "category": "glasses",
+      "allowed_categories": ["glasses"],
+      "placeholder": "Brille",
+      "rect": {
+        "x": 550,
+        "y": 75,
+        "w": 70,
+        "h": 70
+      }
+    },
+    {
+      "id": 21,
+      "name": "Hat / Helmet",
+      "name_de": "Hut / Helm",
+      "tab": "clothing",
+      "type": "single",
+      "category": "hat",
+      "allowed_categories": ["hat"],
+      "placeholder": "Hut / Helm",
+      "rect": {
+        "x": 740,
+        "y": 75,
+        "w": 70,
+        "h": 70
+      }
+    },
+    {
+      "id": 18,
+      "name": "Shirt / Jacket",
+      "name_de": "Oberteil / Jacke",
+      "tab": "clothing",
+      "type": "single",
+      "category": "shirt",
+      "allowed_categories": ["shirt"],
+      "placeholder": "Oberteil",
+      "rect": {
+        "x": 550,
+        "y": 155,
+        "w": 70,
+        "h": 70
+      }
+    },
+    {
+      "id": 22,
+      "name": "Gloves",
+      "name_de": "Handschuhe",
+      "tab": "clothing",
+      "type": "single",
+      "category": "gloves",
+      "allowed_categories": ["gloves"],
+      "placeholder": "Handschuhe",
+      "rect": {
+        "x": 740,
+        "y": 155,
+        "w": 70,
+        "h": 70
+      }
+    },
+    {
+      "id": 19,
+      "name": "Pants",
+      "name_de": "Hose",
+      "tab": "clothing",
+      "type": "single",
+      "category": "pants",
+      "allowed_categories": ["pants"],
+      "placeholder": "Hose",
+      "rect": {
+        "x": 550,
+        "y": 235,
+        "w": 70,
+        "h": 70
+      }
+    },
+    {
+      "id": 20,
+      "name": "Boots",
+      "name_de": "Schuhe / Stiefel",
+      "tab": "clothing",
+      "type": "single",
+      "category": "boots",
+      "allowed_categories": ["boots"],
+      "placeholder": "Schuhe",
+      "rect": {
+        "x": 740,
+        "y": 235,
+        "w": 70,
+        "h": 70
+      }
+    }
+  ],
+  "ground": {
+    "rect": {
+      "x": 20,
+      "y": 20,
+      "w": 260,
+      "h": 640
+    }
+  }
+}

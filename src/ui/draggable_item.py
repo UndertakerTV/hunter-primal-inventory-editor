@@ -1,0 +1,266 @@
+from typing import Dict, Optional
+from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPixmap
+from PyQt6.QtWidgets import (
+    QGraphicsItem,
+    QInputDialog,
+    QMenu,
+    QMessageBox
+)
+from ..core.item import InventoryItem
+
+# Cache loaded pixmaps to prevent redundant disk reads
+_PIXMAP_CACHE: Dict[int, Optional[QPixmap]] = {}
+
+def get_item_pixmap(item_id: int) -> Optional[QPixmap]:
+    if item_id in _PIXMAP_CACHE:
+        return _PIXMAP_CACHE[item_id]
+    from ..config import ICONS_DIR, ITEMS_DIR
+    candidates = [
+        ICONS_DIR / f"item_{item_id}.png",
+        ITEMS_DIR / f"{item_id}.png",
+        ICONS_DIR / f"{item_id}.png",
+        ITEMS_DIR / f"item_{item_id}.png",
+        ITEMS_DIR / f"{item_id}.jpg",
+    ]
+    for p in candidates:
+        if p.exists():
+            pm = QPixmap(str(p))
+            if not pm.isNull():
+                _PIXMAP_CACHE[item_id] = pm
+                return pm
+    _PIXMAP_CACHE[item_id] = None
+    return None
+
+# Category color themes
+CATEGORY_COLORS = {
+    "weapon": (220, 140, 40),       # Orange / Bronze
+    "ammo": (230, 185, 45),         # Golden Amber
+    "scope": (55, 175, 215),        # Cyan / Blue
+    "shirt": (145, 110, 215),       # Purple / Violet
+    "pants": (120, 100, 200),
+    "boots": (100, 90, 185),
+    "hat": (160, 120, 230),
+    "gloves": (135, 105, 210),
+    "glasses": (75, 160, 225),
+    "equipment": (50, 185, 110),    # Emerald
+    "consumable": (60, 195, 120),
+    "caller": (210, 100, 130),
+    "unknown": (150, 150, 150)
+}
+
+class DraggableItem(QGraphicsItem):
+    def __init__(self, inv_item: InventoryItem, width: float = 50, height: float = 50, parent=None):
+        super().__init__(parent)
+        self.inv_item = inv_item
+        self.width = width
+        self.height = height
+
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, False)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges, True)
+        self.setAcceptHoverEvents(True)
+        self.setZValue(10) # Over slots
+
+        self.is_dragging = False
+        self.drag_start_pos = QPointF(0, 0)
+        self.drag_offset = QPointF(0, 0)
+        self.original_slot = inv_item.slot
+
+        self._update_tooltip()
+
+    def set_tile_size(self, w: float, h: float):
+        self.prepareGeometryChange()
+        self.width = w
+        self.height = h
+        self.update()
+
+    def boundingRect(self) -> QRectF:
+        return QRectF(0, 0, self.width, self.height)
+
+    def _update_tooltip(self):
+        compat_info = ""
+        if self.inv_item.ammo_ids:
+            compat_info += f"\nPassende Munition: {self.inv_item.ammo_ids}"
+        if self.inv_item.scope_ids:
+            compat_info += f"\nPassende Scopes: {self.inv_item.scope_ids}"
+        if self.inv_item.compatible_weapons:
+            compat_info += f"\nKompatibel mit Waffen: {self.inv_item.compatible_weapons}"
+
+        durability_str = "Unzerstörbar (∞)" if self.inv_item.health == -2 else f"{int(self.inv_item.health)}"
+
+        tip = (
+            f"<b>{self.inv_item.display_name}</b><br>"
+            f"Item-ID: <code>{self.inv_item.item_id}</code> | GUID: <code>{self.inv_item.guid}</code><br>"
+            f"Kategorie: {self.inv_item.category.capitalize()}<br>"
+            f"Aktueller Slot: {self.inv_item.slot}<br>"
+            f"Health / Munition: <b>{durability_str}</b><br>"
+            f"Erlaubte Slots: {self.inv_item.allowed_slots}"
+            f"{compat_info}"
+        )
+        self.setToolTip(tip)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+
+        # Restrict painting to backpack viewport when resting in Slot 1
+        if not self.is_dragging and self.inv_item.slot == 1:
+            sc = self.scene()
+            if sc and hasattr(sc, "backpack_viewport_rect"):
+                clip_poly = self.mapFromScene(sc.backpack_viewport_rect)
+                painter.setClipRect(clip_poly.boundingRect(), Qt.ClipOperation.IntersectClip)
+
+        rect = self.boundingRect()
+        r, g, b = CATEGORY_COLORS.get(self.inv_item.category, CATEGORY_COLORS["unknown"])
+
+        # Subtle container background & glowing border
+        if self.isSelected() or self.is_dragging:
+            bg_brush = QBrush(QColor(r, g, b, 70))
+            border_pen = QPen(QColor(255, 220, 50, 240), 2.0)
+        else:
+            bg_brush = QBrush(QColor(18, 22, 28, 245))
+            border_pen = QPen(QColor(r, g, b, 140), 1.2)
+
+        painter.setBrush(bg_brush)
+        painter.setPen(border_pen)
+        painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 3, 3)
+
+        # Draw actual Item Pixmap from assets/items/
+        pixmap = get_item_pixmap(self.inv_item.item_id)
+        if pixmap and not pixmap.isNull():
+            target_rect = rect.adjusted(3, 3, -3, -3)
+            scaled_pm = pixmap.scaled(
+                int(target_rect.width()),
+                int(target_rect.height()),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation
+            )
+            px = target_rect.x() + (target_rect.width() - scaled_pm.width()) / 2.0
+            py = target_rect.y() + (target_rect.height() - scaled_pm.height()) / 2.0
+            painter.drawPixmap(int(px), int(py), scaled_pm)
+        else:
+            # Fallback text if no image exists
+            painter.setPen(QColor(240, 240, 240))
+            painter.setFont(QFont("Segoe UI", 7))
+            display_text = self.inv_item.display_name
+            painter.drawText(rect.adjusted(3, 3, -3, -3), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, display_text)
+
+        # Draw quantity badge only for consumables, ammo, or items with positive health/count
+        if self.inv_item.health > 0:
+            badge_font = QFont("Arial", 8, QFont.Weight.Bold)
+            painter.setFont(badge_font)
+
+            val = int(self.inv_item.health) if self.inv_item.health == int(self.inv_item.health) else self.inv_item.health
+            badge_text = f"{val}"
+            badge_color = QColor(255, 225, 90)
+
+            # Badge pill background
+            metrics = painter.fontMetrics()
+            bw = metrics.horizontalAdvance(badge_text) + 6
+            bh = 13
+            bx = rect.right() - bw - 2
+            by = rect.bottom() - bh - 2
+
+            painter.setBrush(QBrush(QColor(10, 14, 18, 220)))
+            painter.setPen(QPen(QColor(r, g, b, 200), 1))
+            painter.drawRoundedRect(QRectF(bx, by, bw, bh), 2, 2)
+
+            painter.setPen(badge_color)
+            painter.drawText(QRectF(bx, by, bw, bh), Qt.AlignmentFlag.AlignCenter, badge_text)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.is_dragging = True
+            self.drag_start_pos = self.pos()
+            # Click-centering: Center the item under the mouse cursor
+            self.drag_offset = QPointF(self.width / 2.0, self.height / 2.0)
+            scene_pos = event.scenePos() if hasattr(event, "scenePos") else self.mapToScene(QPointF(event.pos()))
+            self.setPos(scene_pos - self.drag_offset)
+            self.original_slot = self.inv_item.slot
+            self.setZValue(100) # Lift up while dragging
+            self.update()
+            if self.scene():
+                self.scene().on_item_drag_start(self)
+                self.scene().on_item_dragging(self, scene_pos)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self.is_dragging:
+            scene_pos = event.scenePos() if hasattr(event, "scenePos") else self.mapToScene(QPointF(event.pos()))
+            new_pos = scene_pos - self.drag_offset
+            self.setPos(new_pos)
+            if self.scene():
+                self.scene().on_item_dragging(self, scene_pos)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.is_dragging:
+            self.is_dragging = False
+            self.setZValue(10)
+            self.update()
+            scene_pos = event.scenePos() if hasattr(event, "scenePos") else self.mapToScene(QPointF(event.pos()))
+            if self.scene():
+                self.scene().on_item_drag_end(self, scene_pos)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def contextMenuEvent(self, event):
+        menu = QMenu()
+        menu.setStyleSheet("""
+            QMenu {
+                background-color: #1E2228;
+                color: #ECEFF4;
+                border: 1px solid #434C5E;
+                padding: 4px;
+                font-family: 'Segoe UI';
+            }
+            QMenu::item {
+                padding: 6px 20px;
+                border-radius: 2px;
+            }
+            QMenu::item:selected {
+                background-color: #3B4252;
+                color: #88C0D0;
+            }
+        """)
+
+        title_action = menu.addAction(f"Item: {self.inv_item.display_name}")
+        title_action.setEnabled(False)
+        menu.addSeparator()
+
+        act_edit_health = menu.addAction("Health / Munition bearbeiten...")
+        act_to_backpack = menu.addAction("In den Rucksack (Slot 1)")
+        act_delete = menu.addAction("Auf Boden ablegen (Entfernen)")
+
+        action = menu.exec(event.screenPos())
+        if action == act_edit_health:
+            self._edit_health_dialog()
+        elif action == act_to_backpack:
+            if self.scene():
+                self.scene().move_item_to_slot(self.inv_item.guid, 1)
+        elif action == act_delete:
+            if self.scene():
+                self.scene().prompt_delete_item(self.inv_item.guid)
+
+    def _edit_health_dialog(self):
+        cur_val = int(self.inv_item.health)
+        val, ok = QInputDialog.getInt(
+            None,
+            "Wert bearbeiten",
+            f"Health / Munitionsanzahl für '{self.inv_item.display_name}' (-2 für unzerstörbar):",
+            cur_val,
+            -2,
+            999999
+        )
+        if ok:
+            self.inv_item.health = val
+            self._update_tooltip()
+            self.update()
+            if self.scene() and hasattr(self.scene(), "inventory_manager"):
+                self.scene().inventory_manager._is_modified = True

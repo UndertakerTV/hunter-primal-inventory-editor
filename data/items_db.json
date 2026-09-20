@@ -1,0 +1,1283 @@
+{
+  "1005": {
+    "id": 1005,
+    "name": "Improvised Machete",
+    "name_de": "Einfache Machete",
+    "category": "weapon",
+    "type": "melee",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [],
+    "scope_ids": [],
+    "icon": "assets/icons/item_1005.png"
+  },
+  "1008": {
+    "id": 1008,
+    "name": "Raven Tactical Axe",
+    "name_de": "Taktische Axt",
+    "category": "weapon",
+    "type": "melee",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [],
+    "scope_ids": [],
+    "icon": "assets/icons/item_1008.png"
+  },
+  "232": {
+    "id": 232,
+    "name": "Wooden Bow",
+    "name_de": "Holzbogen",
+    "category": "weapon",
+    "type": "bow",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      233
+    ],
+    "scope_ids": [],
+    "icon": "assets/icons/item_232.png"
+  },
+  "85": {
+    "id": 85,
+    "name": "Talon Hunting Bow",
+    "name_de": "Compound-Bogen",
+    "category": "weapon",
+    "type": "bow",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      86
+    ],
+    "scope_ids": [],
+    "icon": "assets/icons/item_85.png"
+  },
+  "1016": {
+    "id": 1016,
+    "name": "Fang Hunting Crossbow",
+    "name_de": "Jagd-Armbrust",
+    "category": "weapon",
+    "type": "crossbow",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      1019
+    ],
+    "scope_ids": [],
+    "icon": "assets/icons/item_1016.png"
+  },
+  "215": {
+    "id": 215,
+    "name": ".308 Dueling Pistol",
+    "name_de": ".308 Duellier-Pistole",
+    "category": "weapon",
+    "type": "handgun",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      131
+    ],
+    "scope_ids": [
+      222
+    ],
+    "icon": "assets/icons/item_215.png"
+  },
+  "345": {
+    "id": 345,
+    "name": ".44 Disciplinary Handgun",
+    "name_de": ".44er Revolver",
+    "category": "weapon",
+    "type": "handgun",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      13,
+      344
+    ],
+    "scope_ids": [
+      4
+    ],
+    "icon": "assets/icons/item_345.png"
+  },
+  "9": {
+    "id": 9,
+    "name": "12 GA Crowd Control Shotgun",
+    "name_de": "12-GA Crowdflinte",
+    "category": "weapon",
+    "type": "shotgun",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      69,
+      113
+    ],
+    "scope_ids": [
+      255,
+      118
+    ],
+    "icon": "assets/icons/item_9.png"
+  },
+  "384": {
+    "id": 384,
+    "name": "12 GA Riot Shotgun",
+    "name_de": "Massaker-Schrotflinte",
+    "category": "weapon",
+    "type": "shotgun",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      69,
+      113
+    ],
+    "scope_ids": [],
+    "icon": "assets/icons/item_384.png"
+  },
+  "129": {
+    "id": 129,
+    "name": ".308 Marksman Rifle",
+    "name_de": ".308 Marksman-Gewehr",
+    "category": "weapon",
+    "type": "rifle",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      131
+    ],
+    "scope_ids": [
+      130
+    ],
+    "icon": "assets/icons/item_129.png"
+  },
+  "5": {
+    "id": 5,
+    "name": ".243 Bolt Action Rifle",
+    "name_de": ".243 Repetiergewehr (.243)",
+    "category": "weapon",
+    "type": "rifle",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      10
+    ],
+    "scope_ids": [],
+    "icon": "assets/icons/item_5.png"
+  },
+  "348": {
+    "id": 348,
+    "name": ".308 Anti-Personnel Rifle",
+    "name_de": ".308 Anti-Personal-Gewehr",
+    "category": "weapon",
+    "type": "rifle",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      131
+    ],
+    "scope_ids": [
+      130
+    ],
+    "icon": "assets/icons/item_348.png"
+  },
+  "112": {
+    "id": 112,
+    "name": ".700 Double Rifle",
+    "name_de": ".700er Doppelbüchse",
+    "category": "weapon",
+    "type": "rifle",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      1000
+    ],
+    "scope_ids": [],
+    "icon": "assets/icons/item_112.png"
+  },
+  "1006": {
+    "id": 1006,
+    "name": ".50 Spec-Ops Sniper Rifle",
+    "name_de": "cal. 50 Scharfschützengewehr",
+    "category": "weapon",
+    "type": "rifle",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      1007
+    ],
+    "scope_ids": [
+      1004
+    ],
+    "icon": "assets/icons/item_1006.png"
+  },
+  "1009": {
+    "id": 1009,
+    "name": "5.56 Assault Rifle",
+    "name_de": "5.56 Sturmgewehr",
+    "category": "weapon",
+    "type": "rifle",
+    "allowed_slots": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "default_health": -2,
+    "ammo_ids": [
+      1010
+    ],
+    "scope_ids": [],
+    "icon": "assets/icons/item_1009.png"
+  },
+  "233": {
+    "id": 233,
+    "name": "Basic Arrows",
+    "name_de": "Holzpfeile",
+    "category": "ammo",
+    "type": "arrow",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [
+      232
+    ],
+    "icon": "assets/icons/item_233.png"
+  },
+  "86": {
+    "id": 86,
+    "name": "Compound Arrows",
+    "name_de": "Compound-Pfeile",
+    "category": "ammo",
+    "type": "arrow",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [
+      85
+    ],
+    "icon": "assets/icons/item_86.png"
+  },
+  "1019": {
+    "id": 1019,
+    "name": "Crossbow Bolts",
+    "name_de": "Armbrustbolzen",
+    "category": "ammo",
+    "type": "bolt",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [
+      1016
+    ],
+    "icon": "assets/icons/item_1019.png"
+  },
+  "131": {
+    "id": 131,
+    "name": ".308 Win Ammo",
+    "name_de": ".308er Munition",
+    "category": "ammo",
+    "type": "bullet",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [
+      215,
+      129,
+      348
+    ],
+    "icon": "assets/icons/item_131.png"
+  },
+  "13": {
+    "id": 13,
+    "name": ".44 Handgun Ammo",
+    "name_de": ".44er Revolver-Munition",
+    "category": "ammo",
+    "type": "bullet",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [
+      345
+    ],
+    "icon": "assets/icons/item_13.png"
+  },
+  "344": {
+    "id": 344,
+    "name": ".454 Revolver Ammo",
+    "name_de": ".454 Munition",
+    "category": "ammo",
+    "type": "bullet",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [
+      345
+    ],
+    "icon": "assets/items/344.jpg"
+  },
+  "69": {
+    "id": 69,
+    "name": "12 GA Buckshot Ammo",
+    "name_de": "12-GA Buckshot Schrot",
+    "category": "ammo",
+    "type": "shotgun_shell",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [
+      9,
+      384
+    ],
+    "icon": "assets/icons/item_69.png"
+  },
+  "113": {
+    "id": 113,
+    "name": "12 GA Slug Ammo",
+    "name_de": "12-GA Flintenlaufgeschosse (Slug)",
+    "category": "ammo",
+    "type": "shotgun_shell",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [
+      9,
+      384
+    ],
+    "icon": "assets/icons/item_113.png"
+  },
+  "10": {
+    "id": 10,
+    "name": ".243 Rifle Ammo",
+    "name_de": ".243 Gewehrmunition",
+    "category": "ammo",
+    "type": "bullet",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [
+      5
+    ],
+    "icon": "assets/items/10.jpg"
+  },
+  "11": {
+    "id": 11,
+    "name": ".300 Rifle Ammo",
+    "name_de": ".300 Gewehrmunition",
+    "category": "ammo",
+    "type": "bullet",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [],
+    "icon": "assets/items/11.jpg"
+  },
+  "1000": {
+    "id": 1000,
+    "name": ".700 Nitro Express Ammo",
+    "name_de": ".700er Munition",
+    "category": "ammo",
+    "type": "bullet",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [
+      112
+    ],
+    "icon": "assets/icons/item_1000.png"
+  },
+  "1007": {
+    "id": 1007,
+    "name": ".50 Caliber Ammo",
+    "name_de": ".50er Munition",
+    "category": "ammo",
+    "type": "bullet",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [
+      1006
+    ],
+    "icon": "assets/icons/item_1007.png"
+  },
+  "1010": {
+    "id": 1010,
+    "name": "5.56 Ammo",
+    "name_de": "5.56 Sturmgewehrmunition",
+    "category": "ammo",
+    "type": "bullet",
+    "allowed_slots": [
+      1,
+      8,
+      9,
+      10
+    ],
+    "default_health": 500,
+    "compatible_weapons": [
+      1009
+    ],
+    "icon": "assets/icons/item_1010.png"
+  },
+  "222": {
+    "id": 222,
+    "name": "Revolver Custom Scope",
+    "name_de": "Revolver Spezial-Zielfernrohr",
+    "category": "scope",
+    "type": "scope",
+    "allowed_slots": [
+      1,
+      5,
+      6,
+      7
+    ],
+    "default_health": -2,
+    "compatible_weapons": [
+      215
+    ],
+    "icon": "assets/items/222.jpg"
+  },
+  "4": {
+    "id": 4,
+    "name": "Handgun Scope",
+    "name_de": "Revolver-Zielfernrohr",
+    "category": "scope",
+    "type": "scope",
+    "allowed_slots": [
+      1,
+      5,
+      6,
+      7
+    ],
+    "default_health": -2,
+    "compatible_weapons": [
+      345
+    ],
+    "icon": "assets/icons/item_4.png"
+  },
+  "255": {
+    "id": 255,
+    "name": "Red Eye Shotgun Sight",
+    "name_de": "Red-Eye-Flintenvisier",
+    "category": "scope",
+    "type": "sight",
+    "allowed_slots": [
+      1,
+      5,
+      6,
+      7
+    ],
+    "default_health": -2,
+    "compatible_weapons": [
+      9
+    ],
+    "icon": "assets/items/255.jpg"
+  },
+  "118": {
+    "id": 118,
+    "name": "2x Red Dot Shotgun Scope",
+    "name_de": "2x Red Dot Flintenvisier",
+    "category": "scope",
+    "type": "sight",
+    "allowed_slots": [
+      1,
+      5,
+      6,
+      7
+    ],
+    "default_health": -2,
+    "compatible_weapons": [
+      9
+    ],
+    "icon": "assets/icons/item_118.png"
+  },
+  "130": {
+    "id": 130,
+    "name": "Marksman Scope",
+    "name_de": ".308er Marksman-Zielfernrohr",
+    "category": "scope",
+    "type": "scope",
+    "allowed_slots": [
+      1,
+      5,
+      6,
+      7
+    ],
+    "default_health": -2,
+    "compatible_weapons": [
+      129,
+      348
+    ],
+    "icon": "assets/icons/item_130.png"
+  },
+  "1004": {
+    "id": 1004,
+    "name": "Sniper Scope",
+    "name_de": ".50er Scharfschützen-Visier",
+    "category": "scope",
+    "type": "scope",
+    "allowed_slots": [
+      1,
+      5,
+      6,
+      7
+    ],
+    "default_health": -2,
+    "compatible_weapons": [
+      1006
+    ],
+    "icon": "assets/icons/item_1004.png"
+  },
+  "188": {
+    "id": 188,
+    "name": "Pioneer T-Shirt",
+    "name_de": "Pionier-T-Shirt",
+    "category": "shirt",
+    "set": "Pioneer",
+    "allowed_slots": [
+      1,
+      18
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_188.png"
+  },
+  "37": {
+    "id": 37,
+    "name": "Pioneer Pants",
+    "name_de": "Pionier-Hose",
+    "category": "pants",
+    "set": "Pioneer",
+    "allowed_slots": [
+      1,
+      19
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_37.png"
+  },
+  "63": {
+    "id": 63,
+    "name": "Pioneer Shoes",
+    "name_de": "Pionier-Schuhe",
+    "category": "boots",
+    "set": "Pioneer",
+    "allowed_slots": [
+      1,
+      20
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_63.png"
+  },
+  "47": {
+    "id": 47,
+    "name": "Settler Cap",
+    "name_de": "Settler-Kappe",
+    "category": "hat",
+    "set": "Settler",
+    "allowed_slots": [
+      1,
+      21
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_47.png"
+  },
+  "29": {
+    "id": 29,
+    "name": "Settler T-Shirt",
+    "name_de": "Settler-T-Shirt",
+    "category": "shirt",
+    "set": "Settler",
+    "allowed_slots": [
+      1,
+      18
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_29.png"
+  },
+  "36": {
+    "id": 36,
+    "name": "Settler Pants",
+    "name_de": "Settler-Hose",
+    "category": "pants",
+    "set": "Settler",
+    "allowed_slots": [
+      1,
+      19
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_36.png"
+  },
+  "22": {
+    "id": 22,
+    "name": "Settler Gloves",
+    "name_de": "Settler-Handschuhe",
+    "category": "gloves",
+    "set": "Settler",
+    "allowed_slots": [
+      1,
+      22
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_22.png"
+  },
+  "60": {
+    "id": 60,
+    "name": "Settler Shoes",
+    "name_de": "Settler-Schuhe",
+    "category": "boots",
+    "set": "Settler",
+    "allowed_slots": [
+      1,
+      20
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_60.png"
+  },
+  "48": {
+    "id": 48,
+    "name": "Merc Navy Cap",
+    "name_de": "Merc Navy-Kappe",
+    "category": "hat",
+    "set": "Merc Navy",
+    "allowed_slots": [
+      1,
+      21
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_48.png"
+  },
+  "26": {
+    "id": 26,
+    "name": "Merc Navy Shirt",
+    "name_de": "Merc Navy-Hemd",
+    "category": "shirt",
+    "set": "Merc Navy",
+    "allowed_slots": [
+      1,
+      18
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_26.png"
+  },
+  "38": {
+    "id": 38,
+    "name": "Merc Navy Pants",
+    "name_de": "Merc Navy-Hose",
+    "category": "pants",
+    "set": "Merc Navy",
+    "allowed_slots": [
+      1,
+      19
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_38.png"
+  },
+  "24": {
+    "id": 24,
+    "name": "Merc Navy Gloves",
+    "name_de": "Merc Navy-Handschuhe",
+    "category": "gloves",
+    "set": "Merc Navy",
+    "allowed_slots": [
+      1,
+      22
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_24.png"
+  },
+  "59": {
+    "id": 59,
+    "name": "Merc Navy Boots",
+    "name_de": "Merc Navy-Stiefel",
+    "category": "boots",
+    "set": "Merc Navy",
+    "allowed_slots": [
+      1,
+      20
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_59.png"
+  },
+  "45": {
+    "id": 45,
+    "name": "Merc Grunt Boonie",
+    "name_de": "Merc Grunt-Boonie",
+    "category": "hat",
+    "set": "Merc Grunt",
+    "allowed_slots": [
+      1,
+      21
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_45.png"
+  },
+  "32": {
+    "id": 32,
+    "name": "Merc Grunt Shirt",
+    "name_de": "Merc Grunt-Hemd",
+    "category": "shirt",
+    "set": "Merc Grunt",
+    "allowed_slots": [
+      1,
+      18
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_32.png"
+  },
+  "40": {
+    "id": 40,
+    "name": "Merc Grunt Pants",
+    "name_de": "Merc Grunt-Hose",
+    "category": "pants",
+    "set": "Merc Grunt",
+    "allowed_slots": [
+      1,
+      19
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_40.png"
+  },
+  "23": {
+    "id": 23,
+    "name": "Merc Grunt Gloves",
+    "name_de": "Merc Grunt-Handschuhe",
+    "category": "gloves",
+    "set": "Merc Grunt",
+    "allowed_slots": [
+      1,
+      22
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_23.png"
+  },
+  "62": {
+    "id": 62,
+    "name": "Merc Grunt Boots",
+    "name_de": "Merc Grunt-Stiefel",
+    "category": "boots",
+    "set": "Merc Grunt",
+    "allowed_slots": [
+      1,
+      20
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_62.png"
+  },
+  "44": {
+    "id": 44,
+    "name": "Merc Spec-Ops Boonie",
+    "name_de": "Merc Spec-Ops-Boonie",
+    "category": "hat",
+    "set": "Merc Spec Ops",
+    "allowed_slots": [
+      1,
+      21
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_44.png"
+  },
+  "88": {
+    "id": 88,
+    "name": "Merc Spec-Ops Shirt",
+    "name_de": "Merc Spec-Ops-Hemd",
+    "category": "shirt",
+    "set": "Merc Spec Ops",
+    "allowed_slots": [
+      1,
+      18
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_88.png"
+  },
+  "89": {
+    "id": 89,
+    "name": "Merc Spec-Ops Pants",
+    "name_de": "Merc Spec-Ops-Hose",
+    "category": "pants",
+    "set": "Merc Spec Ops",
+    "allowed_slots": [
+      1,
+      19
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_89.png"
+  },
+  "25": {
+    "id": 25,
+    "name": "Merc Spec-Ops Gloves",
+    "name_de": "Merc Spec-Ops-Handschuhe",
+    "category": "gloves",
+    "set": "Merc Spec Ops",
+    "allowed_slots": [
+      1,
+      22
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_25.png"
+  },
+  "91": {
+    "id": 91,
+    "name": "Merc Spec-Ops Boots",
+    "name_de": "Merc Spec-Ops-Stiefel",
+    "category": "boots",
+    "set": "Merc Spec Ops",
+    "allowed_slots": [
+      1,
+      20
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_91.png"
+  },
+  "90": {
+    "id": 90,
+    "name": "Noble Khaki Hunting Hat",
+    "name_de": "Noble Khaki-Jagdhut",
+    "category": "hat",
+    "set": "Noble Hunting",
+    "allowed_slots": [
+      1,
+      21
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_90.png"
+  },
+  "46": {
+    "id": 46,
+    "name": "Noble Camo Hunting Hat",
+    "name_de": "Noble Camo-Jagdhut",
+    "category": "hat",
+    "set": "Noble Hunting",
+    "allowed_slots": [
+      1,
+      21
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_46.png"
+  },
+  "33": {
+    "id": 33,
+    "name": "Noble Hunting Shirt",
+    "name_de": "Noble Hunting-Hemd",
+    "category": "shirt",
+    "set": "Noble Hunting",
+    "allowed_slots": [
+      1,
+      18
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_33.png"
+  },
+  "41": {
+    "id": 41,
+    "name": "Noble Hunting Pants",
+    "name_de": "Noble Hunting-Hose",
+    "category": "pants",
+    "set": "Noble Hunting",
+    "allowed_slots": [
+      1,
+      19
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_41.png"
+  },
+  "87": {
+    "id": 87,
+    "name": "Noble Hunting Gloves",
+    "name_de": "Noble Hunting-Handschuhe",
+    "category": "gloves",
+    "set": "Noble Hunting",
+    "allowed_slots": [
+      1,
+      22
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_87.png"
+  },
+  "61": {
+    "id": 61,
+    "name": "Noble Hunting Boots",
+    "name_de": "Noble Hunting-Stiefel",
+    "category": "boots",
+    "set": "Noble Hunting",
+    "allowed_slots": [
+      1,
+      20
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_61.png"
+  },
+  "1013": {
+    "id": 1013,
+    "name": "XenoCorps Helmet",
+    "name_de": "XenoCorps-Helm",
+    "category": "hat",
+    "set": "XenoCorps",
+    "allowed_slots": [
+      1,
+      21
+    ],
+    "default_health": -2,
+    "icon": "assets/items/1013.jpg"
+  },
+  "1015": {
+    "id": 1015,
+    "name": "XenoCorps Jacket",
+    "name_de": "XenoCorps-Jacke",
+    "category": "shirt",
+    "set": "XenoCorps",
+    "allowed_slots": [
+      1,
+      18
+    ],
+    "default_health": -2,
+    "icon": "assets/items/1015.jpg"
+  },
+  "1014": {
+    "id": 1014,
+    "name": "XenoCorps Pants",
+    "name_de": "XenoCorps-Hose",
+    "category": "pants",
+    "set": "XenoCorps",
+    "allowed_slots": [
+      1,
+      19
+    ],
+    "default_health": -2,
+    "icon": "assets/items/1014.jpg"
+  },
+  "1012": {
+    "id": 1012,
+    "name": "XenoCorps Gloves",
+    "name_de": "XenoCorps-Handschuhe",
+    "category": "gloves",
+    "set": "XenoCorps",
+    "allowed_slots": [
+      1,
+      22
+    ],
+    "default_health": -2,
+    "icon": "assets/items/1012.jpg"
+  },
+  "1011": {
+    "id": 1011,
+    "name": "XenoCorps Boots",
+    "name_de": "XenoCorps-Stiefel",
+    "category": "boots",
+    "set": "XenoCorps",
+    "allowed_slots": [
+      1,
+      20
+    ],
+    "default_health": -2,
+    "icon": "assets/items/1011.jpg"
+  },
+  "49": {
+    "id": 49,
+    "name": "Wayfarer Sunglasses",
+    "name_de": "Wayfarer Sonnenbrille",
+    "category": "glasses",
+    "allowed_slots": [
+      1,
+      24
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_49.png"
+  },
+  "174": {
+    "id": 174,
+    "name": "Pilot Sunglasses",
+    "name_de": "Piloten-Sonnenbrille",
+    "category": "glasses",
+    "allowed_slots": [
+      1,
+      24
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_174.png"
+  },
+  "175": {
+    "id": 175,
+    "name": "Black Sunglasses",
+    "name_de": "Dunkle Sonnenbrille",
+    "category": "glasses",
+    "allowed_slots": [
+      1,
+      24
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_175.png"
+  },
+  "50": {
+    "id": 50,
+    "name": "Correctional Pilot Glasses",
+    "name_de": "Korrektur Piloten-Brille",
+    "category": "glasses",
+    "allowed_slots": [
+      1,
+      24
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_50.png"
+  },
+  "176": {
+    "id": 176,
+    "name": "Black Rimmed Glasses",
+    "name_de": "Schwarzrandige Brille",
+    "category": "glasses",
+    "allowed_slots": [
+      1,
+      24
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_176.png"
+  },
+  "177": {
+    "id": 177,
+    "name": "Horn Rimmed Glasses",
+    "name_de": "Hornbrille",
+    "category": "glasses",
+    "allowed_slots": [
+      1,
+      24
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_177.png"
+  },
+  "1": {
+    "id": 1,
+    "name": "Basic Binoculars",
+    "name_de": "Einfaches Fernglas",
+    "category": "equipment",
+    "type": "tool",
+    "allowed_slots": [
+      1,
+      11,
+      12
+    ],
+    "default_health": -2
+  },
+  "173": {
+    "id": 173,
+    "name": "Merc Binoculars",
+    "name_de": "Söldner-Fernglas",
+    "category": "equipment",
+    "type": "tool",
+    "allowed_slots": [
+      1,
+      11,
+      12
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_173.png"
+  },
+  "1001": {
+    "id": 1001,
+    "name": "Health Canister Low Grade",
+    "name_de": "Medizin-Flasche (schwach)",
+    "category": "consumable",
+    "type": "heal",
+    "allowed_slots": [
+      1,
+      11,
+      12
+    ],
+    "default_health": 500,
+    "icon": "assets/icons/item_1001.png"
+  },
+  "1002": {
+    "id": 1002,
+    "name": "Health Canister Medium Grade",
+    "name_de": "Medizin-Flasche (mittel)",
+    "category": "consumable",
+    "type": "heal",
+    "allowed_slots": [
+      1,
+      11,
+      12
+    ],
+    "default_health": 500,
+    "icon": "assets/icons/item_1002.png"
+  },
+  "1003": {
+    "id": 1003,
+    "name": "Health Canister High Grade",
+    "name_de": "Medizin-Flasche (stark)",
+    "category": "consumable",
+    "type": "heal",
+    "allowed_slots": [
+      1,
+      11,
+      12
+    ],
+    "default_health": 500,
+    "icon": "assets/icons/item_1003.png"
+  },
+  "1018": {
+    "id": 1018,
+    "name": "T-Rex Scent Gland",
+    "name_de": "T-Rex Duftdrüse",
+    "category": "consumable",
+    "type": "attractant",
+    "allowed_slots": [
+      1,
+      11,
+      12
+    ],
+    "default_health": 500,
+    "icon": "assets/icons/item_1018.png"
+  },
+  "1017": {
+    "id": 1017,
+    "name": "Drop Pod Beacon",
+    "name_de": "Versorgungskapsel-Sender",
+    "category": "equipment",
+    "type": "beacon",
+    "allowed_slots": [
+      1,
+      11,
+      12
+    ],
+    "default_health": 500,
+    "icon": "assets/icons/item_1017.png"
+  },
+  "150": {
+    "id": 150,
+    "name": "Triceratops Caller",
+    "name_de": "Triceratops-Lockrufer",
+    "category": "caller",
+    "type": "caller",
+    "allowed_slots": [
+      1,
+      11,
+      12
+    ],
+    "default_health": -2,
+    "icon": "assets/icons/item_150.png"
+  },
+  "363": {
+    "id": 363,
+    "name": "Map Fragment",
+    "name_de": "Kartenfragment",
+    "category": "equipment",
+    "type": "map",
+    "allowed_slots": [
+      1,
+      11,
+      12
+    ],
+    "default_health": 500,
+    "icon": "assets/icons/item_363.png"
+  }
+}

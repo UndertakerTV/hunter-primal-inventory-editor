@@ -3,18 +3,37 @@ QGraphicsScene managing the native tactical dark canvas, containers, slots, and 
 """
 from typing import Dict, List, Optional, Tuple
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen
+from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (
     QGraphicsItem,
     QGraphicsRectItem,
     QGraphicsScene,
     QMessageBox
 )
-from ..config import CANVAS_HEIGHT, CANVAS_WIDTH
+from ..config import CANVAS_HEIGHT, CANVAS_WIDTH, SLOT_PLACEHOLDERS_DIR
 from ..core.inventory_manager import InventoryManager
 from ..core.item import InventoryItem
 from .draggable_item import DraggableItem
 from .slot_graphics_item import SlotGraphicsItem
+
+_DOLL_PIXMAP: Optional[QPixmap] = None
+_GROUND_PIXMAP: Optional[QPixmap] = None
+
+def _get_doll_pixmap() -> Optional[QPixmap]:
+    global _DOLL_PIXMAP
+    if _DOLL_PIXMAP is None:
+        p = SLOT_PLACEHOLDERS_DIR / "doll_female.png"
+        if p.exists():
+            _DOLL_PIXMAP = QPixmap(str(p))
+    return _DOLL_PIXMAP
+
+def _get_ground_pixmap() -> Optional[QPixmap]:
+    global _GROUND_PIXMAP
+    if _GROUND_PIXMAP is None:
+        p = SLOT_PLACEHOLDERS_DIR / "placeholder_ground.png"
+        if p.exists():
+            _GROUND_PIXMAP = QPixmap(str(p))
+    return _GROUND_PIXMAP
 
 class CanvasScene(QGraphicsScene):
     # Signals
@@ -36,8 +55,8 @@ class CanvasScene(QGraphicsScene):
         self.panel_backpack_rect = QRectF(300, 365, 760, 295)
 
         # Tab buttons on canvas
-        self.tab_btn_equip = QRectF(830, 30, 105, 26)
-        self.tab_btn_cloth = QRectF(945, 30, 100, 26)
+        self.tab_btn_equip = QRectF(845, 28, 100, 26)
+        self.tab_btn_cloth = QRectF(950, 28, 96, 26)
 
         # Slots & draggable items
         self.slot_items: Dict[int, SlotGraphicsItem] = {}
@@ -149,19 +168,32 @@ class CanvasScene(QGraphicsScene):
 
         painter.drawRoundedRect(self.drop_ground_rect, 6, 6)
 
-        # Center Trash/Drop Icon & Text
+        # Center Drop Area Coordinates
         cx = self.drop_ground_rect.center().x()
         cy = self.drop_ground_rect.center().y()
 
-        # Icon outline
-        painter.setPen(QPen(QColor(231, 76, 60, 180) if self.hovered_ground else QColor(70, 80, 95), 2))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(QRectF(cx - 22, cy - 25, 44, 46), 4, 4)
-        painter.drawLine(int(cx - 28), int(cy - 25), int(cx + 28), int(cy - 25))
-        painter.drawLine(int(cx - 10), int(cy - 30), int(cx + 10), int(cy - 30))
-        painter.drawLine(int(cx - 8), int(cy - 16), int(cx - 8), int(cy + 12))
-        painter.drawLine(int(cx), int(cy - 16), int(cx), int(cy + 12))
-        painter.drawLine(int(cx + 8), int(cy - 16), int(cx + 8), int(cy + 12))
+        # In-game Ground circle-cube icon
+        ground_pix = _get_ground_pixmap()
+        if ground_pix and not ground_pix.isNull():
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            gw = float(ground_pix.width())
+            gh = float(ground_pix.height())
+            gx = cx - gw / 2.0
+            gy = cy - gh / 2.0 - 25.0
+            painter.drawPixmap(int(gx), int(gy), ground_pix)
+            painter.restore()
+
+        # Delete Trash Icon outline (shown when dragging over ground to delete)
+        if self.hovered_ground:
+            painter.setPen(QPen(QColor(231, 76, 60, 220), 2))
+            painter.setBrush(QBrush(QColor(231, 76, 60, 40)))
+            painter.drawRoundedRect(QRectF(cx - 22, cy - 25, 44, 46), 4, 4)
+            painter.drawLine(int(cx - 28), int(cy - 25), int(cx + 28), int(cy - 25))
+            painter.drawLine(int(cx - 10), int(cy - 30), int(cx + 10), int(cy - 30))
+            painter.drawLine(int(cx - 8), int(cy - 16), int(cx - 8), int(cy + 12))
+            painter.drawLine(int(cx), int(cy - 16), int(cx), int(cy + 12))
+            painter.drawLine(int(cx + 8), int(cy - 16), int(cx + 8), int(cy + 12))
 
         # Text prompt
         painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
@@ -192,42 +224,49 @@ class CanvasScene(QGraphicsScene):
         if self.active_tab == "equipment":
             painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
             painter.setPen(QColor(110, 122, 138))
-            painter.drawText(QRectF(320, 56, 175, 16), Qt.AlignmentFlag.AlignLeft, "WAFfen")
+            painter.drawText(QRectF(320, 56, 175, 16), Qt.AlignmentFlag.AlignLeft, "WAFFEN")
             painter.drawText(QRectF(510, 56, 66, 16), Qt.AlignmentFlag.AlignCenter, "MUNITION")
             painter.drawText(QRectF(590, 56, 66, 16), Qt.AlignmentFlag.AlignCenter, "SCOPE")
             painter.drawText(QRectF(730, 56, 146, 16), Qt.AlignmentFlag.AlignLeft, "SCHNELLZUGRIFF / TOOLS")
         else:
-            # Clothing Mannequin / Connector Lines
-            painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
-            painter.setPen(QColor(110, 122, 138))
-            painter.drawText(QRectF(550, 55, 70, 16), Qt.AlignmentFlag.AlignCenter, "GESICHT / BRILLE")
-            painter.drawText(QRectF(740, 55, 70, 16), Qt.AlignmentFlag.AlignCenter, "KOPF / HELM")
+            # Center Mannequin Silhouette from game assets
+            doll_pix = _get_doll_pixmap()
+            if doll_pix and not doll_pix.isNull():
+                painter.save()
+                painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                painter.setOpacity(0.55)
+                dw = float(doll_pix.width())
+                dh = float(doll_pix.height())
+                dx = 680.0 - dw / 2.0
+                dy = 50.0
+                painter.drawPixmap(int(dx), int(dy), doll_pix)
+                painter.restore()
 
-            # Subtle center silhouette / mannequin
-            painter.setPen(QPen(QColor(45, 52, 64), 1.5))
-            painter.setBrush(QBrush(QColor(25, 30, 38, 120)))
-            # Head
-            painter.drawEllipse(QPointF(680, 110), 16, 20)
-            # Torso
-            painter.drawRoundedRect(QRectF(660, 138, 40, 75), 6, 6)
-            # Legs
-            painter.drawRoundedRect(QRectF(663, 218, 15, 75), 3, 3)
-            painter.drawRoundedRect(QRectF(682, 218, 15, 75), 3, 3)
+            # Authentic In-Game Pointer / Indicator Lines (short, clean ticks)
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            line_pen = QPen(QColor(230, 235, 245, 115), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap)
+            painter.setPen(line_pen)
 
-            # Connector lines to clothing slots
-            painter.setPen(QPen(QColor(50, 60, 75), 1, Qt.PenStyle.DashLine))
-            # Glasses -> Head
-            painter.drawLine(620, 110, 664, 110)
-            # Hat -> Head
-            painter.drawLine(740, 110, 696, 110)
-            # Shirt -> Torso
-            painter.drawLine(620, 190, 660, 180)
-            # Gloves -> Hands
-            painter.drawLine(740, 190, 700, 195)
-            # Pants -> Legs
-            painter.drawLine(620, 270, 663, 260)
-            # Boots -> Feet
-            painter.drawLine(740, 270, 697, 280)
+            # Slot 24 (Brille / Glasses): Short horizontal indicator towards temple
+            painter.drawLine(623, 58, 645, 58)
+
+            # Slot 18 (Oberteil / Shirt): Short diagonal indicator up-right towards waist / elbow
+            painter.drawLine(555, 155, 606, 141)
+
+            # Slot 19 (Hose / Pants): Short horizontal indicator towards thigh
+            painter.drawLine(585, 257, 630, 257)
+
+            # Slot 21 (Hut / Hat): Short diagonal indicator down-left towards head / hair
+            painter.drawLine(745, 63, 709, 53)
+
+            # Slot 22 (Handschuhe / Gloves): Short horizontal indicator towards hand
+            painter.drawLine(739, 188, 784, 188)
+
+            # Slot 20 (Schuhe / Boots): Short horizontal indicator towards foot / ankle
+            painter.drawLine(754, 302, 769, 302)
+
+            painter.restore()
 
     def _draw_tab_button(self, painter: QPainter, rect: QRectF, text: str, is_active: bool):
         if is_active:

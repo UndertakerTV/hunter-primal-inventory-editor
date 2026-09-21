@@ -12,6 +12,7 @@ ASSETS_DIR = BASE_DIR / "assets"
 IMAGES_DIR = ASSETS_DIR / "images"
 ICONS_DIR = ASSETS_DIR / "icons"
 ITEMS_DIR = ASSETS_DIR / "items"
+SLOT_PLACEHOLDERS_DIR = ASSETS_DIR / "slot_placeholders"
 
 ITEMS_DB_PATH = DATA_DIR / "items_db.json"
 SLOT_DEFINITIONS_PATH = DATA_DIR / "slot_definitions.json"

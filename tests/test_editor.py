@@ -87,12 +87,31 @@ def test_qt_ui():
     window.scene.switch_tab("equipment")
     assert window.scene.active_tab == "equipment"
 
+    # Test slot placeholder icon mappings and pixmaps
+    for slot_id, slot_item in window.scene.slot_items.items():
+        if slot_id == 1:
+            continue
+        pix = slot_item.get_placeholder_pixmap()
+        assert pix is not None, f"Slot {slot_id} ({slot_item.name_de}) placeholder pixmap is None"
+        assert not pix.isNull(), f"Slot {slot_id} ({slot_item.name_de}) placeholder pixmap is null"
+
+    from src.ui.canvas_scene import _get_doll_pixmap, _get_ground_pixmap
+    assert _get_doll_pixmap() is not None and not _get_doll_pixmap().isNull()
+    assert _get_ground_pixmap() is not None and not _get_ground_pixmap().isNull()
+
     # Test item picker dialog creation
     dlg = ItemPickerDialog()
     assert dlg.table.rowCount() >= 80
 
     # Test backpack scrolling and layout
     scene = window.scene
+
+    # Ensure sufficient test items in backpack for scroll and drag-drop testing
+    while len([it for it in window.inventory_manager.items if it.slot == 1]) < 25:
+        window.inventory_manager.add_item(1005, slot=1)  # Machete (weapon)
+        window.inventory_manager.add_item(1001, slot=1)  # Health Canister
+    scene.refresh_items()
+
     backpack_items = [it for it in window.inventory_manager.items if it.slot == 1]
     assert len(backpack_items) >= 20, f"Expected at least 20 items in backpack, found {len(backpack_items)}"
 

@@ -23,7 +23,13 @@ class InventoryManager:
 
     @property
     def tokens(self) -> int:
-        return int(self.raw_data.get("tokens", 0))
+        val = self.raw_data.get("tokens")
+        if val is None:
+            return 0
+        try:
+            return int(val)
+        except (ValueError, TypeError):
+            return 0
 
     @tokens.setter
     def tokens(self, value: int):
@@ -32,7 +38,13 @@ class InventoryManager:
 
     @property
     def xp(self) -> float:
-        return float(self.raw_data.get("xp", 0.0))
+        val = self.raw_data.get("xp")
+        if val is None:
+            return 0.0
+        try:
+            return float(val)
+        except (ValueError, TypeError):
+            return 0.0
 
     @xp.setter
     def xp(self, value: float):
@@ -41,7 +53,13 @@ class InventoryManager:
 
     @property
     def player_health(self) -> float:
-        return float(self.raw_data.get("health", 100.0))
+        val = self.raw_data.get("health")
+        if val is None:
+            return 100.0
+        try:
+            return float(val)
+        except (ValueError, TypeError):
+            return 100.0
 
     @player_health.setter
     def player_health(self, value: float):
@@ -61,10 +79,12 @@ class InventoryManager:
         self.raw_data = data
         self.items = []
 
-        raw_inventory = data.get("inventory", [])
+        raw_inventory = data.get("inventory") or []
         for item_dict in raw_inventory:
+            if not isinstance(item_dict, dict):
+                continue
             item_id = item_dict.get("item_id")
-            info = self.db.get_item_info(item_id)
+            info = self.db.get_item_info(item_id) if item_id is not None else None
             inv_item = InventoryItem.from_dict(item_dict, info)
             self.items.append(inv_item)
 
@@ -89,9 +109,12 @@ class InventoryManager:
         # Update inventory array in raw_data
         self.raw_data["inventory"] = [item.to_dict() for item in self.items]
 
-        # Ensure xp is float format required by the game
-        if "xp" in self.raw_data:
-            self.raw_data["xp"] = float(self.raw_data["xp"])
+        # Ensure xp is float format required by the game if present and not None
+        if self.raw_data.get("xp") is not None:
+            try:
+                self.raw_data["xp"] = float(self.raw_data["xp"])
+            except (ValueError, TypeError):
+                pass
 
         # Write formatted JSON
         with open(save_path, "w", encoding="utf-8") as f:

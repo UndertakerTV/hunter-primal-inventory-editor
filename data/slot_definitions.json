@@ -207,10 +207,10 @@
       "allowed_categories": ["glasses"],
       "placeholder": "Brille",
       "rect": {
-        "x": 550,
-        "y": 75,
-        "w": 70,
-        "h": 70
+        "x": 534,
+        "y": 40,
+        "w": 66,
+        "h": 66
       }
     },
     {
@@ -223,10 +223,10 @@
       "allowed_categories": ["hat"],
       "placeholder": "Hut / Helm",
       "rect": {
-        "x": 740,
-        "y": 75,
-        "w": 70,
-        "h": 70
+        "x": 770,
+        "y": 41,
+        "w": 66,
+        "h": 66
       }
     },
     {
@@ -239,10 +239,10 @@
       "allowed_categories": ["shirt"],
       "placeholder": "Oberteil",
       "rect": {
-        "x": 550,
-        "y": 155,
-        "w": 70,
-        "h": 70
+        "x": 456,
+        "y": 131,
+        "w": 66,
+        "h": 66
       }
     },
     {
@@ -255,10 +255,10 @@
       "allowed_categories": ["gloves"],
       "placeholder": "Handschuhe",
       "rect": {
-        "x": 740,
-        "y": 155,
-        "w": 70,
-        "h": 70
+        "x": 808,
+        "y": 160,
+        "w": 66,
+        "h": 66
       }
     },
     {
@@ -271,10 +271,10 @@
       "allowed_categories": ["pants"],
       "placeholder": "Hose",
       "rect": {
-        "x": 550,
-        "y": 235,
-        "w": 70,
-        "h": 70
+        "x": 496,
+        "y": 224,
+        "w": 66,
+        "h": 66
       }
     },
     {
@@ -287,10 +287,10 @@
       "allowed_categories": ["boots"],
       "placeholder": "Schuhe",
       "rect": {
-        "x": 740,
-        "y": 235,
-        "w": 70,
-        "h": 70
+        "x": 792,
+        "y": 248,
+        "w": 66,
+        "h": 66
       }
     }
   ],

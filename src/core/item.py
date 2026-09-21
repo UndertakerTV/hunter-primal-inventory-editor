@@ -24,10 +24,23 @@ class InventoryItem:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any], item_info: Optional[Dict[str, Any]] = None) -> "InventoryItem":
-        item_id = int(data.get("item_id", 0))
-        guid = str(data.get("guid", ""))
-        health = float(data.get("health", -2))
-        slot = int(data.get("slot", 1))
+        try:
+            item_id = int(data.get("item_id", 0)) if data.get("item_id") is not None else 0
+        except (ValueError, TypeError):
+            item_id = 0
+
+        raw_guid = data.get("guid")
+        guid = str(raw_guid) if raw_guid is not None else ""
+
+        try:
+            health = float(data.get("health", -2)) if data.get("health") is not None else -2.0
+        except (ValueError, TypeError):
+            health = -2.0
+
+        try:
+            slot = int(data.get("slot", 1)) if data.get("slot") is not None else 1
+        except (ValueError, TypeError):
+            slot = 1
 
         # Store any unknown/extra keys present in JSON so we never lose data
         known_keys = {"item_id", "guid", "health", "slot"}

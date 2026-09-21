@@ -3,8 +3,46 @@ Interactive visual drop slot for QGraphicsScene with native tactical dark stylin
 """
 from typing import Any, Dict, Optional
 from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen
+from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QGraphicsItem, QGraphicsRectItem
+
+from ..config import SLOT_PLACEHOLDERS_DIR
+
+# Slot-specific placeholder mapping matching theHunter: Primal UI
+_SLOT_ICON_MAP: Dict[int, str] = {
+    2: "placeholder_rifle.png",
+    3: "placeholder_rifle.png",
+    4: "placeholder_machete.png",
+    5: "placeholder_scope.png",
+    6: "placeholder_scope.png",
+    7: "placeholder_scope.png",
+    8: "placeholder_ammo.png",
+    9: "placeholder_ammo.png",
+    10: "placeholder_ammo.png",
+    11: "placeholder_tool.png",
+    12: "placeholder_tool.png",
+    24: "placeholder_glasses.png",
+    21: "placeholder_hat.png",
+    18: "placeholder_shirt.png",
+    22: "placeholder_gloves.png",
+    19: "placeholder_pants.png",
+    20: "placeholder_boots.png",
+}
+
+_CATEGORY_ICON_MAP: Dict[str, str] = {
+    "weapon": "placeholder_rifle.png",
+    "ammo": "placeholder_ammo.png",
+    "scope": "placeholder_scope.png",
+    "glasses": "placeholder_glasses.png",
+    "hat": "placeholder_hat.png",
+    "shirt": "placeholder_shirt.png",
+    "gloves": "placeholder_gloves.png",
+    "pants": "placeholder_pants.png",
+    "boots": "placeholder_boots.png",
+    "equipment": "placeholder_tool.png",
+}
+
+_ICON_CACHE: Dict[str, Optional[QPixmap]] = {}
 
 class SlotGraphicsItem(QGraphicsRectItem):
     def __init__(self, slot_data: Dict[str, Any], parent: Optional[QGraphicsItem] = None):
@@ -85,15 +123,61 @@ class SlotGraphicsItem(QGraphicsRectItem):
         if not self.is_occupied and not self.is_valid_drop and not self.is_invalid_drop:
             self._paint_placeholder(painter, rect)
 
+    def get_placeholder_pixmap(self) -> Optional[QPixmap]:
+        """Fetch and cache the placeholder QPixmap for this slot or category."""
+        fname = _SLOT_ICON_MAP.get(self.slot_id) or _CATEGORY_ICON_MAP.get(self.category)
+        if not fname:
+            return None
+        if fname in _ICON_CACHE:
+            return _ICON_CACHE[fname]
+
+        icon_path = SLOT_PLACEHOLDERS_DIR / fname
+        if icon_path.exists():
+            pix = QPixmap(str(icon_path))
+            if not pix.isNull():
+                _ICON_CACHE[fname] = pix
+                return pix
+        _ICON_CACHE[fname] = None
+        return None
+
     def _paint_placeholder(self, painter: QPainter, rect: QRectF):
-        """Draw subtle vector placeholder silhouettes and slot text."""
+        """Draw authentic in-game menu placeholder icon and subtle slot number."""
         # Top slot number badge
         painter.setFont(QFont("Segoe UI", 7, QFont.Weight.Bold))
-        painter.setPen(QColor(75, 84, 98))
+        painter.setPen(QColor(75, 84, 98, 140))
         badge_rect = QRectF(rect.x() + 4, rect.y() + 3, 24, 12)
         painter.drawText(badge_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, f"{self.slot_id}")
 
-        # Draw category-specific vector silhouette
+        pix = self.get_placeholder_pixmap()
+        if pix and not pix.isNull():
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+
+            # Available area within slot with padding
+            pad_x = 6.0
+            pad_y = 6.0
+            avail_w = max(10.0, rect.width() - 2 * pad_x)
+            avail_h = max(10.0, rect.height() - 2 * pad_y)
+
+            pw = float(pix.width())
+            ph = float(pix.height())
+
+            # Scale down only if exceeding bounds, keeping aspect ratio
+            scale = min(1.0, avail_w / pw, avail_h / ph)
+            draw_w = pw * scale
+            draw_h = ph * scale
+
+            draw_x = rect.x() + (rect.width() - draw_w) / 2.0
+            draw_y = rect.y() + (rect.height() - draw_h) / 2.0
+
+            target_rect = QRectF(draw_x, draw_y, draw_w, draw_h)
+            painter.drawPixmap(target_rect.toRect(), pix)
+            painter.restore()
+        else:
+            self._paint_vector_fallback(painter, rect)
+
+    def _paint_vector_fallback(self, painter: QPainter, rect: QRectF):
+        """Fallback vector placeholder silhouettes when image assets are unavailable."""
         painter.setPen(QPen(QColor(60, 68, 80, 160), 1.2))
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
@@ -101,51 +185,40 @@ class SlotGraphicsItem(QGraphicsRectItem):
         cy = rect.center().y() - 4
 
         if self.category == "weapon":
-            # Rifle silhouette / crosshair line
             painter.drawLine(int(cx - 35), int(cy), int(cx + 35), int(cy))
             painter.drawRect(int(cx - 15), int(cy - 4), 30, 8)
             painter.drawRect(int(cx - 28), int(cy - 2), 10, 4)
             painter.drawLine(int(cx - 10), int(cy + 4), int(cx - 5), int(cy + 12))
         elif self.category == "ammo":
-            # 3 vertical bullets
             for off in [-8, 0, 8]:
                 painter.drawRoundedRect(QRectF(cx + off - 2, cy - 8, 5, 16), 1, 1)
         elif self.category == "scope":
-            # Reticle / circle crosshair
             painter.drawEllipse(QPointF(cx, cy), 11, 11)
             painter.drawLine(int(cx - 14), int(cy), int(cx + 14), int(cy))
             painter.drawLine(int(cx), int(cy - 14), int(cx), int(cy + 14))
         elif self.category == "glasses":
-            # Sunglasses outline
             painter.drawRoundedRect(QRectF(cx - 14, cy - 5, 11, 9), 2, 2)
             painter.drawRoundedRect(QRectF(cx + 3, cy - 5, 11, 9), 2, 2)
             painter.drawLine(int(cx - 3), int(cy - 2), int(cx + 3), int(cy - 2))
         elif self.category == "hat":
-            # Cap / Helmet outline
             painter.drawArc(int(cx - 13), int(cy - 8), 26, 20, 0, 180 * 16)
             painter.drawLine(int(cx - 16), int(cy + 2), int(cx + 16), int(cy + 2))
         elif self.category == "shirt":
-            # Shirt / Jacket outline
             painter.drawRect(int(cx - 12), int(cy - 8), 24, 18)
             painter.drawLine(int(cx - 12), int(cy - 8), int(cx - 16), int(cy))
             painter.drawLine(int(cx + 12), int(cy - 8), int(cx + 16), int(cy))
         elif self.category == "gloves":
-            # Glove outline
             painter.drawRoundedRect(QRectF(cx - 8, cy - 9, 16, 18), 3, 3)
         elif self.category == "pants":
-            # Pants outline
             painter.drawRect(int(cx - 10), int(cy - 9), 20, 8)
             painter.drawRect(int(cx - 10), int(cy - 1), 9, 12)
             painter.drawRect(int(cx + 1), int(cy - 1), 9, 12)
         elif self.category == "boots":
-            # Boots outline
             painter.drawRoundedRect(QRectF(cx - 10, cy - 8, 8, 16), 1, 1)
             painter.drawRoundedRect(QRectF(cx + 2, cy - 8, 8, 16), 1, 1)
         else:
-            # Default cube / tool box
             painter.drawRoundedRect(QRectF(cx - 10, cy - 10, 20, 20), 2, 2)
 
-        # Bottom label
         painter.setFont(QFont("Segoe UI", 7))
         painter.setPen(QColor(85, 95, 110))
         label_rect = QRectF(rect.x() + 2, rect.bottom() - 15, rect.width() - 4, 13)

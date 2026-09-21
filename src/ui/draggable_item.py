@@ -15,20 +15,30 @@ _PIXMAP_CACHE: Dict[int, Optional[QPixmap]] = {}
 def get_item_pixmap(item_id: int) -> Optional[QPixmap]:
     if item_id in _PIXMAP_CACHE:
         return _PIXMAP_CACHE[item_id]
-    from ..config import ICONS_DIR, ITEMS_DIR
-    candidates = [
-        ICONS_DIR / f"item_{item_id}.png",
-        ITEMS_DIR / f"{item_id}.png",
-        ICONS_DIR / f"{item_id}.png",
-        ITEMS_DIR / f"item_{item_id}.png",
-        ITEMS_DIR / f"{item_id}.jpg",
-    ]
-    for p in candidates:
-        if p.exists():
+
+    from ..core.item_database import ItemDatabase
+    db = ItemDatabase()
+    p = db.get_item_image_path(item_id)
+    if p and p.exists():
+        try:
+            from PIL import Image
+            im = Image.open(p)
+            bbox = im.getbbox()
+            if bbox and (bbox[0] > 0 or bbox[1] > 0 or bbox[2] < im.width or bbox[3] < im.height):
+                cropped = im.crop(bbox)
+                data = cropped.convert('RGBA').tobytes('raw', 'RGBA')
+                from PyQt6.QtGui import QImage
+                qimg = QImage(data, cropped.width, cropped.height, QImage.Format.Format_RGBA8888)
+                pm = QPixmap.fromImage(qimg)
+            else:
+                pm = QPixmap(str(p))
+        except Exception:
             pm = QPixmap(str(p))
-            if not pm.isNull():
-                _PIXMAP_CACHE[item_id] = pm
-                return pm
+
+        if not pm.isNull():
+            _PIXMAP_CACHE[item_id] = pm
+            return pm
+
     _PIXMAP_CACHE[item_id] = None
     return None
 
@@ -129,16 +139,37 @@ class DraggableItem(QGraphicsItem):
         # Draw actual Item Pixmap from assets/items/
         pixmap = get_item_pixmap(self.inv_item.item_id)
         if pixmap and not pixmap.isNull():
-            target_rect = rect.adjusted(3, 3, -3, -3)
+            pm_w = pixmap.width()
+            pm_h = pixmap.height()
+            ar = pm_w / pm_h if pm_h > 0 else 1.0
+
+            # Proportional scaling:
+            # - Weapons keep 0.88 fill ratio to fill weapon slots and backpack spans nicely.
+            # - Very wide non-weapon items (AR > 1.8 like glasses, supply drop transmitter)
+            #   in square slots are bounded to max 70% width (or width - 20) so they maintain
+            #   harmonious proportion with at least 10-12px padding to slot borders.
+            # - Normal items use 0.84 fill ratio.
+            if self.inv_item.category == "weapon":
+                fill_ratio = 0.88
+                target_w = rect.width() * fill_ratio
+                target_h = rect.height() * fill_ratio
+            elif ar > 1.8:
+                target_w = min(rect.width() * 0.70, rect.width() - 20)
+                target_h = rect.height() * 0.70
+            else:
+                fill_ratio = 0.84
+                target_w = rect.width() * fill_ratio
+                target_h = rect.height() * fill_ratio
+
             scaled_pm = pixmap.scaled(
-                int(target_rect.width()),
-                int(target_rect.height()),
+                int(round(target_w)),
+                int(round(target_h)),
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation
             )
-            px = target_rect.x() + (target_rect.width() - scaled_pm.width()) / 2.0
-            py = target_rect.y() + (target_rect.height() - scaled_pm.height()) / 2.0
-            painter.drawPixmap(int(px), int(py), scaled_pm)
+            px = rect.x() + (rect.width() - scaled_pm.width()) / 2.0
+            py = rect.y() + (rect.height() - scaled_pm.height()) / 2.0
+            painter.drawPixmap(int(round(px)), int(round(py)), scaled_pm)
         else:
             # Fallback text if no image exists
             painter.setPen(QColor(240, 240, 240))
@@ -169,13 +200,23 @@ class DraggableItem(QGraphicsItem):
             painter.setPen(badge_color)
             painter.drawText(QRectF(bx, by, bw, bh), Qt.AlignmentFlag.AlignCenter, badge_text)
 
+    def _get_scene_pos(self, event) -> QPointF:
+        if hasattr(event, "scenePos"):
+            sp = event.scenePos
+            return sp() if callable(sp) else sp
+        if hasattr(event, "pos"):
+            p = event.pos
+            pt = p() if callable(p) else p
+            return self.mapToScene(QPointF(pt))
+        return self.pos()
+
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
             self.is_dragging = True
             self.drag_start_pos = self.pos()
             # Click-centering: Center the item under the mouse cursor
             self.drag_offset = QPointF(self.width / 2.0, self.height / 2.0)
-            scene_pos = event.scenePos() if hasattr(event, "scenePos") else self.mapToScene(QPointF(event.pos()))
+            scene_pos = self._get_scene_pos(event)
             self.setPos(scene_pos - self.drag_offset)
             self.original_slot = self.inv_item.slot
             self.setZValue(100) # Lift up while dragging
@@ -189,7 +230,7 @@ class DraggableItem(QGraphicsItem):
 
     def mouseMoveEvent(self, event):
         if self.is_dragging:
-            scene_pos = event.scenePos() if hasattr(event, "scenePos") else self.mapToScene(QPointF(event.pos()))
+            scene_pos = self._get_scene_pos(event)
             new_pos = scene_pos - self.drag_offset
             self.setPos(new_pos)
             if self.scene():
@@ -203,7 +244,7 @@ class DraggableItem(QGraphicsItem):
             self.is_dragging = False
             self.setZValue(10)
             self.update()
-            scene_pos = event.scenePos() if hasattr(event, "scenePos") else self.mapToScene(QPointF(event.pos()))
+            scene_pos = self._get_scene_pos(event)
             if self.scene():
                 self.scene().on_item_drag_end(self, scene_pos)
             event.accept()

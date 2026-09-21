@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import shutil
 from typing import Any, Dict, List, Optional
+from ..config import CLOTHING_SETS, PRESETS_FILE_PATH
 from .item import InventoryItem
 from .item_database import ItemDatabase
 
@@ -64,6 +65,25 @@ class InventoryManager:
     @player_health.setter
     def player_health(self, value: float):
         self.raw_data["health"] = float(value)
+        self._is_modified = True
+
+    @property
+    def rocks(self) -> int:
+        coll = self.raw_data.get("collectable")
+        if isinstance(coll, dict):
+            val = coll.get("rock")
+            if val is not None:
+                try:
+                    return int(val)
+                except (ValueError, TypeError):
+                    return 0
+        return 0
+
+    @rocks.setter
+    def rocks(self, value: int):
+        if not isinstance(self.raw_data.get("collectable"), dict):
+            self.raw_data["collectable"] = {}
+        self.raw_data["collectable"]["rock"] = int(value)
         self._is_modified = True
 
     def load_file(self, filepath: str | Path) -> bool:
@@ -190,3 +210,142 @@ class InventoryManager:
             self._is_modified = True
             return True
         return False
+
+    def clear_inventory(self):
+        """Remove all items from inventory (equipment, clothing, and backpack)."""
+        self.items.clear()
+        self.raw_data["inventory"] = []
+        self._is_modified = True
+
+    def get_presets(self, file_path: Optional[Path | str] = None) -> Dict[str, Any]:
+        """Load and return all saved presets from the presets JSON file."""
+        path = Path(file_path) if file_path else PRESETS_FILE_PATH
+        if not path.exists():
+            return {}
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+
+    def save_preset(self, name: str, description: str = "", file_path: Optional[Path | str] = None) -> bool:
+        """Save the current layout (slots 1..24) into a named preset."""
+        name = name.strip()
+        if not name:
+            return False
+
+        path = Path(file_path) if file_path else PRESETS_FILE_PATH
+        presets = self.get_presets(path)
+
+        preset_items = []
+        for it in self.items:
+            preset_items.append({
+                "item_id": it.item_id,
+                "slot": it.slot,
+                "health": int(it.health) if it.health == int(it.health) else it.health
+            })
+
+        presets[name] = {
+            "name": name,
+            "description": description,
+            "created_at": datetime.now().isoformat(),
+            "items": preset_items
+        }
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(presets, f, indent=2, ensure_ascii=False)
+        return True
+
+    def load_preset(self, name: str, file_path: Optional[Path | str] = None) -> bool:
+        """Load a named preset and replace the current inventory items 1:1."""
+        path = Path(file_path) if file_path else PRESETS_FILE_PATH
+        presets = self.get_presets(path)
+        preset = presets.get(name)
+        if not preset:
+            return False
+
+        preset_items = preset.get("items", [])
+        self.items.clear()
+
+        # Build fresh inventory items with unique sequential GUIDs
+        start_guid = 8001
+        for idx, item_dict in enumerate(preset_items):
+            item_id = item_dict.get("item_id")
+            if item_id is None:
+                continue
+            guid = str(start_guid + idx)
+            slot = int(item_dict.get("slot", 1))
+            health = item_dict.get("health", -2)
+
+            info = self.db.get_item_info(item_id)
+            raw = {
+                "guid": guid,
+                "item_id": item_id,
+                "slot": slot,
+                "health": health
+            }
+            inv_item = InventoryItem.from_dict(raw, info)
+            self.items.append(inv_item)
+
+        self.raw_data["inventory"] = [item.to_dict() for item in self.items]
+        self._is_modified = True
+        return True
+
+    def delete_preset(self, name: str, file_path: Optional[Path | str] = None) -> bool:
+        """Delete a preset by name."""
+        path = Path(file_path) if file_path else PRESETS_FILE_PATH
+        presets = self.get_presets(path)
+        if name in presets:
+            del presets[name]
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(presets, f, indent=2, ensure_ascii=False)
+            return True
+        return False
+
+    def apply_clothing_set(self, set_name: str, move_displaced_to_backpack: bool = True) -> List[InventoryItem]:
+        """
+        Equip a complete clothing set into the 6 clothing slots (18, 19, 20, 21, 22, 24).
+        Displaces existing worn clothing into backpack (Slot 1) or removes them if move_displaced_to_backpack is False.
+        Reuses matching items from backpack if available, or spawns new ones.
+        """
+        set_def = CLOTHING_SETS.get(set_name)
+        if not set_def:
+            return []
+
+        clothing_slot_ids = [18, 19, 20, 21, 22, 24]
+        target_slots = set_def.get("slots", {})
+
+        # Step 1: Displace or remove items currently in clothing slots
+        for it in list(self.items):
+            if it.slot in clothing_slot_ids:
+                if move_displaced_to_backpack:
+                    it.slot = 1
+                else:
+                    self.items.remove(it)
+
+        # Step 2: Equip items specified by the set
+        equipped_items: List[InventoryItem] = []
+        for slot_id, item_id in target_slots.items():
+            # Check if this item is in the backpack (slot 1)
+            candidate = next((it for it in self.items if it.slot == 1 and it.item_id == item_id), None)
+            if candidate:
+                candidate.slot = slot_id
+                equipped_items.append(candidate)
+            else:
+                # Add new item to slot
+                new_it = self.add_item(item_id, slot=slot_id)
+                equipped_items.append(new_it)
+
+        self._is_modified = True
+        return equipped_items
+
+    def get_active_clothing_set(self) -> Optional[str]:
+        """Detect if the currently worn clothing exactly matches any known CLOTHING_SETS."""
+        clothing_items = {it.slot: it.item_id for it in self.items if it.slot in [18, 19, 20, 21, 22, 24]}
+        for set_key, set_def in CLOTHING_SETS.items():
+            expected_slots = set_def.get("slots", {})
+            if clothing_items == expected_slots:
+                return set_key
+        return None
+

@@ -1,6 +1,7 @@
 """
 Interactive QGraphicsView with zoom, pan, and smooth anti-aliased rendering.
 """
+from typing import Optional
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QPainter, QWheelEvent
 from PyQt6.QtWidgets import QGraphicsView
@@ -15,8 +16,18 @@ class CanvasView(QGraphicsView):
         self.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
 
         self.setFrameShape(QGraphicsView.Shape.NoFrame)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
+        self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorViewCenter)
+        self.setBackgroundBrush(QBrush(QColor(16, 19, 23)))
+        self.setAcceptDrops(True)
+
+        # Panning state
+        self._is_panning = False
+        self._pan_start_pos = QPointF(0, 0)
+        self.current_zoom = 1.0
 
     def drawBackground(self, painter: QPainter, rect: QRectF):
         # Forward to scene's drawBackground to render tactical panels and grid
@@ -25,17 +36,15 @@ class CanvasView(QGraphicsView):
         else:
             painter.fillRect(rect, QColor(13, 15, 18))
 
-        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
-        self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorViewCenter)
-
-        # Panning state
-        self._is_panning = False
-        self._pan_start_pos = QPointF(0, 0)
-        self.current_zoom = 1.0
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.scene() and not self.scene().sceneRect().isEmpty():
+            self.fitInView(self.scene().sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+            self.current_zoom = self.transform().m11()
 
     def fit_scene_in_view(self):
-        """Scale view to fit the 1024x545 canvas nicely inside available window area."""
-        if self.scene():
+        """Scale view to fit the canvas nicely inside available window area."""
+        if self.scene() and not self.scene().sceneRect().isEmpty():
             self.fitInView(self.scene().sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
             self.current_zoom = self.transform().m11()
 
@@ -97,3 +106,57 @@ class CanvasView(QGraphicsView):
             event.accept()
             return
         super().mouseDoubleClickEvent(event)
+
+    def _extract_primal_item_id(self, mime_data) -> Optional[int]:
+        if not mime_data:
+            return None
+        if mime_data.hasFormat("application/x-primal-item-id"):
+            try:
+                raw = mime_data.data("application/x-primal-item-id").data()
+                return int(raw.decode("utf-8"))
+            except (ValueError, TypeError):
+                pass
+        if mime_data.hasText():
+            try:
+                return int(mime_data.text())
+            except (ValueError, TypeError):
+                pass
+        return None
+
+    def dragEnterEvent(self, event):
+        item_id = self._extract_primal_item_id(event.mimeData())
+        if item_id is not None:
+            event.acceptProposedAction()
+            return
+        super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        item_id = self._extract_primal_item_id(event.mimeData())
+        if item_id is not None:
+            event.acceptProposedAction()
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            scene_pos = self.mapToScene(pos)
+            sc = self.scene()
+            if sc and hasattr(sc, "on_external_item_drag_move"):
+                sc.on_external_item_drag_move(item_id, scene_pos)
+            return
+        super().dragMoveEvent(event)
+
+    def dragLeaveEvent(self, event):
+        sc = self.scene()
+        if sc and hasattr(sc, "on_external_item_drag_leave"):
+            sc.on_external_item_drag_leave()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event):
+        item_id = self._extract_primal_item_id(event.mimeData())
+        if item_id is not None:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            scene_pos = self.mapToScene(pos)
+            sc = self.scene()
+            if sc and hasattr(sc, "on_external_item_drop"):
+                sc.on_external_item_drop(item_id, scene_pos)
+            event.acceptProposedAction()
+            return
+        super().dropEvent(event)
+

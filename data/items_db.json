@@ -1155,19 +1155,6 @@
     "default_health": -2,
     "icon": "assets/icons/item_177.png"
   },
-  "1": {
-    "id": 1,
-    "name": "Basic Binoculars",
-    "name_de": "Einfaches Fernglas",
-    "category": "equipment",
-    "type": "tool",
-    "allowed_slots": [
-      1,
-      11,
-      12
-    ],
-    "default_health": -2
-  },
   "173": {
     "id": 173,
     "name": "Merc Binoculars",

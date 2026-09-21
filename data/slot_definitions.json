@@ -26,9 +26,9 @@
       "placeholder": "Waffe 1",
       "rect": {
         "x": 320,
-        "y": 75,
-        "w": 175,
-        "h": 66
+        "y": 94,
+        "w": 208,
+        "h": 78
       }
     },
     {
@@ -42,9 +42,9 @@
       "placeholder": "Waffe 2",
       "rect": {
         "x": 320,
-        "y": 155,
-        "w": 175,
-        "h": 66
+        "y": 176,
+        "w": 208,
+        "h": 78
       }
     },
     {
@@ -58,9 +58,9 @@
       "placeholder": "Waffe 3 / Nahkampf",
       "rect": {
         "x": 320,
-        "y": 235,
-        "w": 175,
-        "h": 66
+        "y": 258,
+        "w": 208,
+        "h": 78
       }
     },
     {
@@ -74,10 +74,10 @@
       "linked_weapon_slot": 2,
       "placeholder": "Munition",
       "rect": {
-        "x": 510,
-        "y": 75,
-        "w": 66,
-        "h": 66
+        "x": 540,
+        "y": 94,
+        "w": 78,
+        "h": 78
       }
     },
     {
@@ -91,10 +91,10 @@
       "linked_weapon_slot": 3,
       "placeholder": "Munition",
       "rect": {
-        "x": 510,
-        "y": 155,
-        "w": 66,
-        "h": 66
+        "x": 540,
+        "y": 176,
+        "w": 78,
+        "h": 78
       }
     },
     {
@@ -108,10 +108,10 @@
       "linked_weapon_slot": 4,
       "placeholder": "Munition",
       "rect": {
-        "x": 510,
-        "y": 235,
-        "w": 66,
-        "h": 66
+        "x": 540,
+        "y": 258,
+        "w": 78,
+        "h": 78
       }
     },
     {
@@ -125,10 +125,10 @@
       "linked_weapon_slot": 2,
       "placeholder": "Scope",
       "rect": {
-        "x": 590,
-        "y": 75,
-        "w": 66,
-        "h": 66
+        "x": 630,
+        "y": 94,
+        "w": 78,
+        "h": 78
       }
     },
     {
@@ -142,10 +142,10 @@
       "linked_weapon_slot": 3,
       "placeholder": "Scope",
       "rect": {
-        "x": 590,
-        "y": 155,
-        "w": 66,
-        "h": 66
+        "x": 630,
+        "y": 176,
+        "w": 78,
+        "h": 78
       }
     },
     {
@@ -159,10 +159,10 @@
       "linked_weapon_slot": 4,
       "placeholder": "Scope",
       "rect": {
-        "x": 590,
-        "y": 235,
-        "w": 66,
-        "h": 66
+        "x": 630,
+        "y": 258,
+        "w": 78,
+        "h": 78
       }
     },
     {
@@ -175,10 +175,10 @@
       "allowed_categories": ["equipment", "consumable", "caller"],
       "placeholder": "Tool 1",
       "rect": {
-        "x": 730,
-        "y": 75,
-        "w": 66,
-        "h": 66
+        "x": 732,
+        "y": 94,
+        "w": 78,
+        "h": 78
       }
     },
     {
@@ -191,10 +191,10 @@
       "allowed_categories": ["equipment", "consumable", "caller"],
       "placeholder": "Tool 2",
       "rect": {
-        "x": 810,
-        "y": 75,
-        "w": 66,
-        "h": 66
+        "x": 820,
+        "y": 94,
+        "w": 78,
+        "h": 78
       }
     },
     {

@@ -89,7 +89,8 @@ class SlotGraphicsItem(QGraphicsRectItem):
         self.update()
 
     def paint(self, painter: QPainter, option, widget=None):
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         rect = self.rect()
 
         # Slot 1 is the large backpack area (handled as subtle panel)
@@ -151,27 +152,37 @@ class SlotGraphicsItem(QGraphicsRectItem):
         pix = self.get_placeholder_pixmap()
         if pix and not pix.isNull():
             painter.save()
-            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
 
             # Available area within slot with padding
-            pad_x = 6.0
-            pad_y = 6.0
+            pad_x = 8.0
+            pad_y = 8.0
             avail_w = max(10.0, rect.width() - 2 * pad_x)
             avail_h = max(10.0, rect.height() - 2 * pad_y)
 
             pw = float(pix.width())
             ph = float(pix.height())
 
-            # Scale down only if exceeding bounds, keeping aspect ratio
+            # Never upscale beyond native resolution (scale <= 1.0) to prevent blurriness/matschig rendering.
+            # If smaller than slot, render at native 1.0 scale. If larger, downscale with SmoothTransformation.
             scale = min(1.0, avail_w / pw, avail_h / ph)
-            draw_w = pw * scale
-            draw_h = ph * scale
+            draw_w = round(pw * scale)
+            draw_h = round(ph * scale)
 
             draw_x = rect.x() + (rect.width() - draw_w) / 2.0
             draw_y = rect.y() + (rect.height() - draw_h) / 2.0
 
-            target_rect = QRectF(draw_x, draw_y, draw_w, draw_h)
-            painter.drawPixmap(target_rect.toRect(), pix)
+            if scale < 1.0:
+                scaled_pix = pix.scaled(
+                    int(draw_w),
+                    int(draw_h),
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation
+                )
+                painter.drawPixmap(QPointF(draw_x, draw_y), scaled_pix)
+            else:
+                painter.drawPixmap(QPointF(draw_x, draw_y), pix)
             painter.restore()
         else:
             self._paint_vector_fallback(painter, rect)

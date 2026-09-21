@@ -41,6 +41,7 @@ class CanvasScene(QGraphicsScene):
     item_moved = pyqtSignal(str, int)       # guid, new_slot_id
     item_deleted = pyqtSignal(str)          # guid
     status_message = pyqtSignal(str)
+    request_outfit_menu = pyqtSignal(QPointF)
 
     def __init__(self, inventory_manager: InventoryManager, parent=None):
         super().__init__(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, parent)
@@ -55,8 +56,11 @@ class CanvasScene(QGraphicsScene):
         self.panel_backpack_rect = QRectF(300, 365, 760, 295)
 
         # Tab buttons on canvas
-        self.tab_btn_equip = QRectF(845, 28, 100, 26)
-        self.tab_btn_cloth = QRectF(950, 28, 96, 26)
+        self.tab_btn_equip = QRectF(845, 27, 100, 25)
+        self.tab_btn_cloth = QRectF(950, 27, 96, 25)
+
+        # Outfit selection button on Clothing tab
+        self.btn_outfit_rect = QRectF(324, 66, 122, 24)
 
         # Slots & draggable items
         self.slot_items: Dict[int, SlotGraphicsItem] = {}
@@ -71,12 +75,12 @@ class CanvasScene(QGraphicsScene):
 
         # Filter button rects on backpack header
         self.filter_rects = {
-            "all": QRectF(430, 375, 45, 20),
-            "weapon": QRectF(480, 375, 55, 20),
-            "ammo": QRectF(540, 375, 65, 20),
-            "scope": QRectF(610, 375, 55, 20),
-            "clothing": QRectF(670, 375, 60, 20),
-            "equipment": QRectF(735, 375, 55, 20)
+            "all": QRectF(395, 375, 40, 20),
+            "weapon": QRectF(440, 375, 54, 20),
+            "ammo": QRectF(499, 375, 60, 20),
+            "scope": QRectF(564, 375, 54, 20),
+            "clothing": QRectF(623, 375, 60, 20),
+            "equipment": QRectF(688, 375, 50, 20)
         }
 
         # Viewport and Scrollbar geometry
@@ -124,15 +128,21 @@ class CanvasScene(QGraphicsScene):
     def drawBackground(self, painter: QPainter, rect: QRectF):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        # 1. Overall Deep Tactical Background
-        painter.fillRect(self.sceneRect(), QColor(16, 19, 23))
+        # 1. Overall Deep Tactical Background covering entire visible view
+        full_rect = rect.united(self.sceneRect())
+        painter.fillRect(full_rect, QColor(16, 19, 23))
 
-        # Subtle tactical background grid
+        # Subtle tactical background grid across entire visible view
         painter.setPen(QPen(QColor(24, 28, 35), 1, Qt.PenStyle.DotLine))
-        for x in range(0, int(CANVAS_WIDTH), 40):
-            painter.drawLine(x, 0, x, int(CANVAS_HEIGHT))
-        for y in range(0, int(CANVAS_HEIGHT), 40):
-            painter.drawLine(0, y, int(CANVAS_WIDTH), y)
+        start_x = int(full_rect.left() // 40) * 40
+        end_x = int(full_rect.right() + 40)
+        start_y = int(full_rect.top() // 40) * 40
+        end_y = int(full_rect.bottom() + 40)
+
+        for x in range(start_x, end_x, 40):
+            painter.drawLine(x, int(full_rect.top()), x, int(full_rect.bottom()))
+        for y in range(start_y, end_y, 40):
+            painter.drawLine(int(full_rect.left()), y, int(full_rect.right()), y)
 
         # 2. Draw Left Panel: "Ground / Wegwerfen"
         self._draw_ground_panel(painter)
@@ -224,10 +234,10 @@ class CanvasScene(QGraphicsScene):
         if self.active_tab == "equipment":
             painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
             painter.setPen(QColor(110, 122, 138))
-            painter.drawText(QRectF(320, 56, 175, 16), Qt.AlignmentFlag.AlignLeft, "WAFFEN")
-            painter.drawText(QRectF(510, 56, 66, 16), Qt.AlignmentFlag.AlignCenter, "MUNITION")
-            painter.drawText(QRectF(590, 56, 66, 16), Qt.AlignmentFlag.AlignCenter, "SCOPE")
-            painter.drawText(QRectF(730, 56, 146, 16), Qt.AlignmentFlag.AlignLeft, "SCHNELLZUGRIFF / TOOLS")
+            painter.drawText(QRectF(320, 72, 208, 16), Qt.AlignmentFlag.AlignLeft, "WAFFEN")
+            painter.drawText(QRectF(540, 72, 78, 16), Qt.AlignmentFlag.AlignCenter, "MUNITION")
+            painter.drawText(QRectF(630, 72, 78, 16), Qt.AlignmentFlag.AlignCenter, "SCOPE")
+            painter.drawText(QRectF(732, 72, 166, 16), Qt.AlignmentFlag.AlignLeft, "SCHNELLZUGRIFF / TOOLS")
         else:
             # Center Mannequin Silhouette from game assets
             doll_pix = _get_doll_pixmap()
@@ -266,6 +276,37 @@ class CanvasScene(QGraphicsScene):
             # Slot 20 (Schuhe / Boots): Short horizontal indicator towards foot / ankle
             painter.drawLine(754, 302, 769, 302)
 
+            painter.restore()
+
+            # 1-Click Outfit Controls on Left
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+            outfit_box = QRectF(320, 60, 126, 60)
+            painter.setBrush(QBrush(QColor(22, 26, 33, 200)))
+            painter.setPen(QPen(QColor(38, 46, 58), 1))
+            painter.drawRoundedRect(outfit_box, 3, 3)
+
+            # Button [ 👔 Outfit wählen ▾ ]
+            painter.setBrush(QBrush(QColor(32, 42, 56)))
+            painter.setPen(QPen(QColor(56, 75, 102), 1))
+            painter.drawRoundedRect(self.btn_outfit_rect, 2, 2)
+            painter.setFont(QFont("Segoe UI", 7, QFont.Weight.Bold))
+            painter.setPen(QColor(136, 192, 208))
+            painter.drawText(self.btn_outfit_rect, Qt.AlignmentFlag.AlignCenter, "👔 Outfit wählen ▾")
+
+            # Active set subtitle
+            active_set = self.inventory_manager.get_active_clothing_set()
+            if active_set:
+                set_label = f"✓ {active_set}"
+                color = QColor(163, 190, 140)
+            else:
+                set_label = "Set: Individuell"
+                color = QColor(120, 132, 148)
+
+            painter.setFont(QFont("Segoe UI", 7))
+            painter.setPen(color)
+            painter.drawText(QRectF(324, 94, 118, 20), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, set_label)
             painter.restore()
 
     def _draw_tab_button(self, painter: QPainter, rect: QRectF, text: str, is_active: bool):
@@ -327,14 +368,14 @@ class CanvasScene(QGraphicsScene):
         else:
             total_filtered = total_items
 
-        painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+        painter.setFont(QFont("Segoe UI", 7, QFont.Weight.Bold))
         painter.setPen(QColor(180, 192, 205))
         if self.backpack_category_filter == "all":
             count_text = f"{total_filtered} Gegenstände"
         else:
             cat_name = filter_labels.get(self.backpack_category_filter, "")
-            count_text = f"{total_filtered} {cat_name} ({total_items} gesamt)"
-        painter.drawText(QRectF(800, 375, 230, 20), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, count_text)
+            count_text = f"{total_filtered} {cat_name} ({total_items})"
+        painter.drawText(QRectF(750, 375, 286, 20), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, count_text)
 
         # Grid Background Box
         grid_bg_rect = QRectF(312, 408, 736, 242)
@@ -608,6 +649,11 @@ class CanvasScene(QGraphicsScene):
             self.switch_tab("clothing")
             return
 
+        # Clothing Tab Outfit Button
+        if self.active_tab == "clothing" and hasattr(self, "btn_outfit_rect") and self.btn_outfit_rect.contains(pos):
+            self.request_outfit_menu.emit(pos)
+            return
+
         # Backpack Category Filter Buttons
         for key, r in self.filter_rects.items():
             if r.contains(pos):
@@ -800,3 +846,110 @@ class CanvasScene(QGraphicsScene):
             self.refresh_items()
         else:
             self.refresh_items()
+
+    def on_external_item_drag_move(self, item_id: int, scene_pos: QPointF):
+        """Handle external drag over canvas: highlight slots green if allowed, red if disallowed."""
+        target_slot: Optional[SlotGraphicsItem] = None
+
+        # 1. Check visible equipment slots
+        for s_id, slot_item in self.slot_items.items():
+            if not slot_item.isVisible() or s_id == 1:
+                continue
+            if slot_item.sceneBoundingRect().contains(scene_pos):
+                target_slot = slot_item
+                break
+
+        # 2. Check backpack panel
+        if not target_slot and self.panel_backpack_rect.contains(scene_pos):
+            target_slot = self.slot_items.get(1)
+
+        # Update highlights
+        if self.hovered_slot and self.hovered_slot != target_slot:
+            self.hovered_slot.set_drop_highlight(False, active=False)
+
+        if target_slot:
+            if target_slot.slot_id == 1:
+                target_slot.set_drop_highlight(True, active=True)
+                self.hovered_slot = target_slot
+            else:
+                info = self.inventory_manager.db.get_item_info(item_id)
+                allowed = info.get("allowed_slots", []) if info else []
+                is_valid = target_slot.slot_id in allowed
+                target_slot.set_drop_highlight(is_valid, active=True)
+                self.hovered_slot = target_slot
+        else:
+            self.hovered_slot = None
+
+    def on_external_item_drag_leave(self):
+        """Reset slot drop highlights when drag leaves the viewport."""
+        if self.hovered_slot:
+            self.hovered_slot.set_drop_highlight(False, active=False)
+            self.hovered_slot = None
+
+    def on_external_item_drop(self, item_id: int, scene_pos: QPointF):
+        """Spawn a new instance of item_id at the drop target (slot or backpack)."""
+        if self.hovered_slot:
+            self.hovered_slot.set_drop_highlight(False, active=False)
+            target_slot = self.hovered_slot
+            self.hovered_slot = None
+        else:
+            target_slot = None
+
+        if not target_slot:
+            for s_id, slot_item in self.slot_items.items():
+                if not slot_item.isVisible() or s_id == 1:
+                    continue
+                if slot_item.sceneBoundingRect().contains(scene_pos):
+                    target_slot = slot_item
+                    break
+            if not target_slot and self.panel_backpack_rect.contains(scene_pos):
+                target_slot = self.slot_items.get(1)
+
+        if target_slot:
+            if target_slot.slot_id != 1:
+                info = self.inventory_manager.db.get_item_info(item_id)
+                allowed = info.get("allowed_slots", []) if info else []
+                if target_slot.slot_id in allowed:
+                    # Displace any existing occupants of target_slot to backpack (Slot 1)
+                    existing = self.inventory_manager.get_items_in_slot(target_slot.slot_id)
+                    for occ in existing:
+                        occ.slot = 1
+                    new_item = self.inventory_manager.add_item(item_id, slot=target_slot.slot_id)
+                    self.refresh_items()
+                    self.status_message.emit(
+                        f"✓ '{new_item.display_name}' in Slot {target_slot.slot_id} ({target_slot.name_de}) gespawnt."
+                    )
+                    return
+                else:
+                    self.status_message.emit(
+                        f"Slot {target_slot.slot_id} ({target_slot.name_de}) erlaubt dieses Item nicht."
+                    )
+                    return
+            else:
+                new_item = self.inventory_manager.add_item(item_id, slot=1)
+                self.refresh_items()
+                self.status_message.emit(f"✓ '{new_item.display_name}' in Rucksack gespawnt.")
+                return
+
+        # Dropped in void / empty area: cancelled without change
+        self.status_message.emit("Spawnen abgebrochen (kein gültiger Slot unter dem Zeiger).")
+
+    def spawn_item_auto(self, item_id: int):
+        """Quick-spawn from catalog double-click: equips in first free allowed equipment slot or backpack."""
+        info = self.inventory_manager.db.get_item_info(item_id)
+        allowed_slots = info.get("allowed_slots", [1]) if info else [1]
+        target_slot_id = 1
+
+        equipment_slots = [s for s in allowed_slots if s > 1 and s in self.slot_items]
+        for s_id in equipment_slots:
+            slot_item = self.slot_items.get(s_id)
+            if slot_item and slot_item.isVisible():
+                occupants = self.inventory_manager.get_items_in_slot(s_id)
+                if not occupants:
+                    target_slot_id = s_id
+                    break
+
+        new_item = self.inventory_manager.add_item(item_id, slot=target_slot_id)
+        self.refresh_items()
+        slot_name = "Rucksack" if target_slot_id == 1 else f"Slot {target_slot_id} ({self.slot_items[target_slot_id].name_de})"
+        self.status_message.emit(f"✓ '{new_item.display_name}' in {slot_name} gespawnt.")

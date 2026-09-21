@@ -2,30 +2,33 @@
 Main Window for theHunter: Primal Savegame Inventory Editor.
 """
 from pathlib import Path
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import QAction, QFont, QIcon, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication,
-    QButtonGroup,
     QDoubleSpinBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QStatusBar,
-    QToolBar,
     QVBoxLayout,
-    QWidget
+    QWidget,
+    QWidgetAction
 )
-from ..config import find_steam_savegame
+from ..config import CLOTHING_SETS, find_steam_savegame
 from ..core.inventory_manager import InventoryManager
 from .canvas_scene import CanvasScene
 from .canvas_view import CanvasView
-from .item_picker_dialog import ItemPickerDialog
+from .item_catalog_drawer import ItemCatalogDrawer
+from .outfit_menu import OutfitMenu, OutfitRowWidget
 
 DARK_STYLESHEET = """
 QMainWindow {
@@ -156,80 +159,111 @@ class MainWindow(QMainWindow):
         self.spn_health.valueChanged.connect(self._on_health_changed)
         header_layout.addWidget(self.spn_health)
 
+        header_layout.addSpacing(20)
+
+        # Steine (Rocks)
+        header_layout.addWidget(QLabel("<b>Steine (Rocks):</b>"))
+        self.spn_rocks = QSpinBox()
+        self.spn_rocks.setRange(0, 999999999)
+        self.spn_rocks.valueChanged.connect(self._on_rocks_changed)
+        header_layout.addWidget(self.spn_rocks)
+
         header_layout.addStretch()
 
-        # In-game Tab Buttons
-        self.tab_group = QButtonGroup(self)
-        self.btn_tab_equip = QPushButton("Ausrüstung")
-        self.btn_tab_equip.setCheckable(True)
-        self.btn_tab_equip.setChecked(True)
-        self.btn_tab_cloth = QPushButton("Clothing")
-        self.btn_tab_cloth.setCheckable(True)
+        # Presets Button
+        self.btn_presets = QPushButton("⚡ Presets ▾")
+        self.btn_presets.setToolTip("Preset-Manager: Komplette Loadouts speichern & laden")
+        self.btn_presets.setStyleSheet("""
+            QPushButton {
+                background-color: #1F2836;
+                color: #88C0D0;
+                border: 1px solid #35495E;
+                border-radius: 3px;
+                padding: 3px 10px;
+                font-family: 'Segoe UI';
+                font-weight: bold;
+                font-size: 11px;
+            }
+            QPushButton:hover {
+                background-color: #2D3B4E;
+                color: #B4E1EC;
+                border-color: #5DADE2;
+            }
+        """)
+        self.btn_presets.clicked.connect(self._show_header_presets_menu)
+        header_layout.addWidget(self.btn_presets)
 
-        self.tab_group.addButton(self.btn_tab_equip, 0)
-        self.tab_group.addButton(self.btn_tab_cloth, 1)
+        header_layout.addSpacing(10)
 
-        self.btn_tab_equip.clicked.connect(lambda: self.scene.switch_tab("equipment"))
-        self.btn_tab_cloth.clicked.connect(lambda: self.scene.switch_tab("clothing"))
-
-        header_layout.addWidget(self.btn_tab_equip)
-        header_layout.addWidget(self.btn_tab_cloth)
+        # Clear Entire Inventory Button
+        self.btn_clear_inventory = QPushButton("🗑 Inventar leeren")
+        self.btn_clear_inventory.setToolTip("Gesamtes Inventar (Ausrüstung, Kleidung, Rucksack) leeren")
+        self.btn_clear_inventory.setStyleSheet("""
+            QPushButton {
+                background-color: #221D22;
+                color: #E06C75;
+                border: 1px solid #4D2628;
+                border-radius: 3px;
+                padding: 3px 8px;
+                font-family: 'Segoe UI';
+                font-size: 11px;
+            }
+            QPushButton:hover {
+                background-color: #381E22;
+                color: #FF858F;
+                border: 1px solid #C0392B;
+            }
+        """)
+        self.btn_clear_inventory.clicked.connect(self._clear_entire_inventory)
+        header_layout.addWidget(self.btn_clear_inventory)
 
         main_layout.addWidget(header_frame)
 
-        # Filter Subbar for Backpack
-        filter_bar = QFrame()
-        filter_bar.setStyleSheet("background-color: #181C23; border-bottom: 1px solid #252A34; padding: 2px 10px;")
-        filter_layout = QHBoxLayout(filter_bar)
-        filter_layout.setContentsMargins(10, 2, 10, 2)
+        # Content area: Canvas View + Subtle Edge Toggle Flap + Collapsible Catalog Drawer
+        content_layout = QHBoxLayout()
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
 
-        filter_layout.addWidget(QLabel("<b>Rucksack-Filter:</b>"))
+        content_layout.addWidget(self.view, 1)
 
-        self.filter_group = QButtonGroup(self)
-        filter_types = [
-            ("Alle", "all"),
-            ("Waffen", "weapon"),
-            ("Munition", "ammo"),
-            ("Scopes", "scope"),
-            ("Kleidung", "clothing"),
-            ("Ausrüstung", "equipment")
-        ]
-
-        for idx, (label, cat_key) in enumerate(filter_types):
-            btn = QPushButton(label)
-            btn.setCheckable(True)
-            if idx == 0:
-                btn.setChecked(True)
-            btn.setStyleSheet("""
-                QPushButton { padding: 2px 8px; font-size: 11px; }
-                QPushButton:checked { background-color: #384252; color: #88C0D0; border-color: #88C0D0; }
-            """)
-            self.filter_group.addButton(btn, idx)
-            btn.clicked.connect(lambda _, k=cat_key: self._on_filter_changed(k))
-            filter_layout.addWidget(btn)
-
-        filter_layout.addStretch()
-
-        btn_add = QPushButton("+ Neues Item hinzufügen")
-        btn_add.setStyleSheet("""
+        self.btn_edge_toggle = QPushButton("◀\n\nK\nA\nT\nA\nL\nO\nG")
+        self.btn_edge_toggle.setFixedWidth(24)
+        self.btn_edge_toggle.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        self.btn_edge_toggle.setCheckable(True)
+        self.btn_edge_toggle.setChecked(False)
+        self.btn_edge_toggle.setToolTip("Item-Katalog Seitenleiste ein-/ausblenden (F2)")
+        self.btn_edge_toggle.clicked.connect(self._toggle_catalog)
+        self.btn_edge_toggle.setStyleSheet("""
             QPushButton {
-                background-color: #2B5238;
-                color: #A3BE8C;
-                border: 1px solid #4E7C5D;
+                background-color: #161A20;
+                color: #8C9BB0;
+                border: none;
+                border-left: 1px solid #282E39;
+                font-family: 'Segoe UI';
                 font-weight: bold;
-                padding: 3px 12px;
+                font-size: 9px;
+                padding: 4px 0px;
             }
             QPushButton:hover {
-                background-color: #346344;
+                background-color: #242C38;
+                color: #5DADE2;
+            }
+            QPushButton:checked {
+                background-color: #1F2836;
+                color: #5DADE2;
+                border-left: 1px solid #3A4B62;
             }
         """)
-        btn_add.clicked.connect(self._open_add_item_dialog)
-        filter_layout.addWidget(btn_add)
+        content_layout.addWidget(self.btn_edge_toggle)
 
-        main_layout.addWidget(filter_bar)
+        # Alias for backwards-compatibility
+        self.btn_toggle_catalog = self.btn_edge_toggle
 
-        # Canvas View
-        main_layout.addWidget(self.view, 1)
+        self.catalog_drawer = ItemCatalogDrawer(self)
+        self.catalog_drawer.setVisible(False)
+        content_layout.addWidget(self.catalog_drawer)
+
+        main_layout.addLayout(content_layout, 1)
 
     def _init_menu(self):
         menubar = self.menuBar()
@@ -269,54 +303,72 @@ class MainWindow(QMainWindow):
         # Edit menu
         menu_edit = menubar.addMenu("Bearbeiten")
 
-        act_add_item = QAction("Neues Item hinzufügen...", self)
-        act_add_item.setShortcut(QKeySequence.StandardKey.New)
-        act_add_item.triggered.connect(self._open_add_item_dialog)
-        menu_edit.addAction(act_add_item)
+        act_toggle_catalog = QAction("Item-Katalog ein-/ausblenden", self)
+        act_toggle_catalog.setShortcut(QKeySequence("F2"))
+        act_toggle_catalog.triggered.connect(self._toggle_catalog)
+        menu_edit.addAction(act_toggle_catalog)
+        self.act_toggle_catalog = act_toggle_catalog
+
+        menu_edit.addSeparator()
+
+        # Presets Submenu
+        self.menu_presets = menu_edit.addMenu("Presets")
+        self.menu_load_preset = self.menu_presets.addMenu("Preset laden")
+        self.menu_presets.aboutToShow.connect(self._update_presets_menu)
+
+        act_save_preset = QAction("Aktuelles Layout als Preset speichern...", self)
+        act_save_preset.triggered.connect(self._save_preset_dialog)
+        self.menu_presets.addAction(act_save_preset)
+
+        act_delete_preset = QAction("Preset löschen...", self)
+        act_delete_preset.triggered.connect(self._delete_preset_dialog)
+        self.menu_presets.addAction(act_delete_preset)
+
+        # Outfits / Sets Submenu
+        self.menu_outfits = menu_edit.addMenu("Outfits / Kleidungssets")
+        self.act_move_clothing_to_bp = QAction("Vorherige Kleidung in Rucksack verschieben", self)
+        self.act_move_clothing_to_bp.setCheckable(True)
+        self.act_move_clothing_to_bp.setChecked(True)
+        self.menu_outfits.aboutToShow.connect(self._update_menubar_outfits_menu)
+        self._update_menubar_outfits_menu()
+
+        menu_edit.addSeparator()
+
+        act_clear_inventory = QAction("Gesamtes Inventar leeren...", self)
+        act_clear_inventory.setShortcut(QKeySequence("Ctrl+Shift+Delete"))
+        act_clear_inventory.triggered.connect(self._clear_entire_inventory)
+        menu_edit.addAction(act_clear_inventory)
+
+        menu_edit.addSeparator()
 
         act_reload = QAction("Neu laden (Änderungen verwerfen)", self)
         act_reload.setShortcut(QKeySequence.StandardKey.Refresh)
         act_reload.triggered.connect(self._reload_file)
         menu_edit.addAction(act_reload)
 
-        # View menu
-        menu_view = menubar.addMenu("Ansicht")
-
-        act_tab_eq = QAction("Ausrüstung-Tab", self)
-        act_tab_eq.setShortcut(QKeySequence("1"))
-        act_tab_eq.triggered.connect(lambda: self.scene.switch_tab("equipment"))
-        menu_view.addAction(act_tab_eq)
-
-        act_tab_cl = QAction("Kleidung-Tab", self)
-        act_tab_cl.setShortcut(QKeySequence("2"))
-        act_tab_cl.triggered.connect(lambda: self.scene.switch_tab("clothing"))
-        menu_view.addAction(act_tab_cl)
-
-        act_fit = QAction("Ansicht einpassen", self)
-        act_fit.setShortcut(QKeySequence("F"))
-        act_fit.triggered.connect(self.view.fit_scene_in_view)
-        menu_view.addAction(act_fit)
-
     def _connect_signals(self):
         self.scene.tab_changed.connect(self._on_scene_tab_changed)
         self.scene.status_message.connect(self.statusBar().showMessage)
         self.scene.item_moved.connect(self._on_item_moved)
         self.scene.item_deleted.connect(self._on_item_deleted)
+        self.scene.request_outfit_menu.connect(self._show_outfit_menu)
+        self.catalog_drawer.item_spawn_requested.connect(self.scene.spawn_item_auto)
+        self.catalog_drawer.drawer_closed.connect(self._on_catalog_closed)
+
+    def _toggle_catalog(self):
+        is_visible = not self.catalog_drawer.isVisible()
+        self.catalog_drawer.setVisible(is_visible)
+        self.btn_edge_toggle.setChecked(is_visible)
+        self.btn_edge_toggle.setText("▶\n\nK\nA\nT\nA\nL\nO\nG" if is_visible else "◀\n\nK\nA\nT\nA\nL\nO\nG")
+        self.view.fit_scene_in_view()
+
+    def _on_catalog_closed(self):
+        self.btn_edge_toggle.setChecked(False)
+        self.btn_edge_toggle.setText("◀\n\nK\nA\nT\nA\nL\nO\nG")
+        self.view.fit_scene_in_view()
 
     def _on_scene_tab_changed(self, tab: str):
-        if tab == "equipment":
-            self.btn_tab_equip.setChecked(True)
-        else:
-            self.btn_tab_cloth.setChecked(True)
-
-    def _on_filter_changed(self, category_key: str):
-        if category_key == "clothing":
-            # Filter all clothing subcategories
-            self.scene.backpack_category_filter = "clothing"
-        else:
-            self.scene.backpack_category_filter = category_key
-        self.scene.backpack_scroll_y = 0.0
-        self.scene.refresh_items()
+        pass
 
     def _on_tokens_changed(self, val: int):
         self.inventory_manager.tokens = val
@@ -328,6 +380,10 @@ class MainWindow(QMainWindow):
 
     def _on_health_changed(self, val: float):
         self.inventory_manager.player_health = val
+        self._update_title()
+
+    def _on_rocks_changed(self, val: int):
+        self.inventory_manager.rocks = val
         self._update_title()
 
     def _on_item_moved(self, guid: str, new_slot_id: int):
@@ -345,14 +401,17 @@ class MainWindow(QMainWindow):
         self.spn_tokens.blockSignals(True)
         self.spn_xp.blockSignals(True)
         self.spn_health.blockSignals(True)
+        self.spn_rocks.blockSignals(True)
 
         self.spn_tokens.setValue(self.inventory_manager.tokens)
         self.spn_xp.setValue(self.inventory_manager.xp)
         self.spn_health.setValue(self.inventory_manager.player_health)
+        self.spn_rocks.setValue(self.inventory_manager.rocks)
 
         self.spn_tokens.blockSignals(False)
         self.spn_xp.blockSignals(False)
         self.spn_health.blockSignals(False)
+        self.spn_rocks.blockSignals(False)
 
     def _load_savegame(self, filepath: Path):
         try:
@@ -429,20 +488,167 @@ class MainWindow(QMainWindow):
         if self.inventory_manager.current_filepath:
             self._load_savegame(self.inventory_manager.current_filepath)
 
-    def _open_add_item_dialog(self):
-        dlg = ItemPickerDialog(self)
-        if dlg.exec():
-            item_id = dlg.selected_item_id
-            target_slot = dlg.selected_slot
-            health = dlg.selected_health
+    def _clear_entire_inventory(self):
+        """Prompt user with safety question and clear all items from inventory upon confirmation."""
+        reply = QMessageBox.question(
+            self,
+            "Inventar leeren",
+            "Möchtest du wirklich alle Items aus Ausrüstung, Kleidung und Rucksack unwiderruflich löschen?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self.inventory_manager.clear_inventory()
+            self.scene.refresh_items()
+            self._update_title()
+            self.statusBar().showMessage("✓ Gesamtes Inventar wurde geleert.", 4000)
 
-            if item_id:
-                new_item = self.inventory_manager.add_item(item_id, target_slot, health)
+    def _show_header_presets_menu(self):
+        """Display popup menu for Presets under the header button."""
+        menu = QMenu(self)
+        load_menu = menu.addMenu("Preset laden")
+        self._populate_preset_menu(load_menu)
+
+        act_save = menu.addAction("Aktuelles Layout als Preset speichern...")
+        act_save.triggered.connect(self._save_preset_dialog)
+
+        act_del = menu.addAction("Preset löschen...")
+        act_del.triggered.connect(self._delete_preset_dialog)
+
+        btn_pos = self.btn_presets.mapToGlobal(self.btn_presets.rect().bottomLeft())
+        menu.exec(btn_pos)
+
+    def _update_presets_menu(self):
+        """Refresh the 'Preset laden' submenu in the main menubar."""
+        self._populate_preset_menu(self.menu_load_preset)
+
+    def _populate_preset_menu(self, menu: QMenu):
+        """Populate a given QMenu with available presets from presets.json."""
+        menu.clear()
+        presets = self.inventory_manager.get_presets()
+        if not presets:
+            act_none = menu.addAction("Keine Presets vorhanden")
+            act_none.setEnabled(False)
+        else:
+            for preset_name in sorted(presets.keys()):
+                desc = presets[preset_name].get("description", "")
+                action_text = f"{preset_name}  ({desc})" if desc else preset_name
+                act = menu.addAction(action_text)
+                act.triggered.connect(lambda checked=False, name=preset_name: self._load_preset(name))
+
+    def _load_preset(self, name: str):
+        """Confirm and load a preset into inventory."""
+        reply = QMessageBox.question(
+            self,
+            "Preset laden",
+            f"Möchtest du das Preset '{name}' laden?\n\nDas aktuelle Inventar wird dadurch ersetzt.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            if self.inventory_manager.load_preset(name):
                 self.scene.refresh_items()
                 self._update_title()
-                self.statusBar().showMessage(
-                    f"✓ Item '{new_item.display_name}' zu Slot {target_slot} hinzugefügt.", 4000
+                self.statusBar().showMessage(f"✓ Preset '{name}' erfolgreich geladen ({len(self.inventory_manager.items)} Items).", 4000)
+            else:
+                QMessageBox.warning(self, "Fehler", f"Preset '{name}' konnte nicht geladen werden.")
+
+    def _save_preset_dialog(self):
+        """Prompt for a preset name and save the current inventory layout."""
+        name, ok = QInputDialog.getText(
+            self,
+            "Preset speichern",
+            "Gib einen Namen für das Preset ein:\n(z. B. 'Sniper Loadout', 'Bogen-Jagd', 'Volle Kampfausrüstung')"
+        )
+        if ok and name.strip():
+            preset_name = name.strip()
+            count = len(self.inventory_manager.items)
+            desc = f"{count} Items"
+            if self.inventory_manager.save_preset(preset_name, desc):
+                self.statusBar().showMessage(f"✓ Preset '{preset_name}' erfolgreich gespeichert.", 4000)
+                QMessageBox.information(
+                    self,
+                    "Preset gespeichert",
+                    f"Das Preset '{preset_name}' ({count} Items) wurde erfolgreich gespeichert."
                 )
+
+    def _delete_preset_dialog(self):
+        """Prompt to pick and delete a preset."""
+        presets = self.inventory_manager.get_presets()
+        if not presets:
+            QMessageBox.information(self, "Preset löschen", "Es sind keine Presets zum Löschen vorhanden.")
+            return
+
+        names = sorted(presets.keys())
+        item, ok = QInputDialog.getItem(
+            self,
+            "Preset löschen",
+            "Wähle ein Preset zum Löschen aus:",
+            names,
+            0,
+            False
+        )
+        if ok and item:
+            reply = QMessageBox.question(
+                self,
+                "Preset löschen bestätigen",
+                f"Möchtest du das Preset '{item}' wirklich unwiderruflich löschen?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No
+            )
+            if reply == QMessageBox.StandardButton.Yes:
+                if self.inventory_manager.delete_preset(item):
+                    self.statusBar().showMessage(f"✓ Preset '{item}' gelöscht.", 4000)
+
+    def _apply_clothing_set(self, set_name: str):
+        """Apply a complete clothing set to the 6 clothing slots."""
+        if self.scene.active_tab != "clothing":
+            self.scene.switch_tab("clothing")
+
+        move_to_bp = self.act_move_clothing_to_bp.isChecked() if hasattr(self, "act_move_clothing_to_bp") else True
+        equipped = self.inventory_manager.apply_clothing_set(
+            set_name,
+            move_displaced_to_backpack=move_to_bp
+        )
+        self.scene.refresh_items()
+        self._update_title()
+        self.statusBar().showMessage(f"✓ Outfit '{set_name}' ({len(equipped)} Teile) angelegt.", 4000)
+
+    def _update_menubar_outfits_menu(self):
+        """Populate the menubar Outfits menu with visual set preview rows."""
+        self.menu_outfits.clear()
+        active_set = self.inventory_manager.get_active_clothing_set()
+        for set_key, set_def in CLOTHING_SETS.items():
+            row = OutfitRowWidget(
+                set_key=set_key,
+                set_def=set_def,
+                is_active=(active_set == set_key),
+                parent=self.menu_outfits
+            )
+            row.outfit_selected.connect(lambda k: (self.menu_outfits.close(), self._apply_clothing_set(k)))
+            act = QWidgetAction(self.menu_outfits)
+            act.setDefaultWidget(row)
+            self.menu_outfits.addAction(act)
+
+        self.menu_outfits.addSeparator()
+        self.menu_outfits.addAction(self.act_move_clothing_to_bp)
+
+    def _show_outfit_menu(self, scene_pos: QPointF):
+        """Popup the visual 1-click outfit selection menu with in-game icon previews at scene coordinate."""
+        active_set = self.inventory_manager.get_active_clothing_set()
+        move_to_bp = self.act_move_clothing_to_bp.isChecked() if hasattr(self, "act_move_clothing_to_bp") else True
+
+        menu = OutfitMenu(
+            active_set=active_set,
+            move_to_bp_checked=move_to_bp,
+            on_select=self._apply_clothing_set,
+            on_toggle_bp=lambda checked: self.act_move_clothing_to_bp.setChecked(checked) if hasattr(self, "act_move_clothing_to_bp") else None,
+            parent=self
+        )
+
+        view_pos = self.view.mapFromScene(scene_pos)
+        global_pos = self.view.mapToGlobal(view_pos)
+        menu.exec(global_pos)
 
     def showEvent(self, event):
         super().showEvent(event)

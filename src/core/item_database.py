@@ -77,21 +77,49 @@ class ItemDatabase:
         return slot_id_int in item_info.get("allowed_slots", [])
 
     def get_item_image_path(self, item_id: Any) -> Optional[Path]:
+        """
+        Get the image file path for an item, strictly prioritizing assets/icons/item_<id>.png.
+        Falls back to assets/items/ (<id>.jpg or <id>.png) if missing, and then to
+        generic category placeholder silhouettes.
+        """
         if item_id is None:
             return None
-        from ..config import ICONS_DIR, ITEMS_DIR
+        from ..config import ICONS_DIR, ITEMS_DIR, SLOT_PLACEHOLDERS_DIR
         try:
             iid = int(item_id)
         except (ValueError, TypeError):
             iid = item_id
-        candidates = [
-            ICONS_DIR / f"item_{iid}.png",
-            ITEMS_DIR / f"{iid}.png",
-            ICONS_DIR / f"{iid}.png",
-            ITEMS_DIR / f"item_{iid}.png",
-            ITEMS_DIR / f"{iid}.jpg",
-        ]
-        for p in candidates:
-            if p.exists():
-                return p
+
+        # 1. Primary priority: assets/icons/ (item_<id>.png, then <id>.png)
+        for cand in [ICONS_DIR / f"item_{iid}.png", ICONS_DIR / f"{iid}.png"]:
+            if cand.exists():
+                return cand
+
+        # 2. Fallback: assets/items/ (<id>.jpg, <id>.png, item_<id>.png)
+        for cand in [ITEMS_DIR / f"{iid}.jpg", ITEMS_DIR / f"{iid}.png", ITEMS_DIR / f"item_{iid}.png"]:
+            if cand.exists():
+                return cand
+
+        # 3. Fallback: generic category silhouette from slot_placeholders
+        item_info = self.get_item_info(iid)
+        if item_info:
+            cat = item_info.get("category", "")
+            cat_map = {
+                "weapon": "placeholder_rifle.png",
+                "ammo": "placeholder_ammo.png",
+                "scope": "placeholder_scope.png",
+                "glasses": "placeholder_glasses.png",
+                "hat": "placeholder_hat.png",
+                "shirt": "placeholder_shirt.png",
+                "gloves": "placeholder_gloves.png",
+                "pants": "placeholder_pants.png",
+                "boots": "placeholder_boots.png",
+                "equipment": "placeholder_tool.png",
+            }
+            placeholder_fname = cat_map.get(cat)
+            if placeholder_fname:
+                ph_path = SLOT_PLACEHOLDERS_DIR / placeholder_fname
+                if ph_path.exists():
+                    return ph_path
+
         return None

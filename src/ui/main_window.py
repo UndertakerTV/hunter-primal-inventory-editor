@@ -2,10 +2,11 @@
 Main Window for theHunter: Primal Savegame Inventory Editor.
 """
 from pathlib import Path
-from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtCore import QPointF, QSize, Qt
 from PyQt6.QtGui import QAction, QFont, QIcon, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QDoubleSpinBox,
     QFileDialog,
     QFrame,
@@ -18,6 +19,7 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSpinBox,
+    QStackedWidget,
     QStatusBar,
     QVBoxLayout,
     QWidget,
@@ -27,8 +29,11 @@ from ..config import CLOTHING_SETS, find_steam_savegame
 from ..core.inventory_manager import InventoryManager
 from .canvas_scene import CanvasScene
 from .canvas_view import CanvasView
+from .character_select_view import CharacterSelectView
 from .item_catalog_drawer import ItemCatalogDrawer
+from .map_view import MapView
 from .outfit_menu import OutfitMenu, OutfitRowWidget
+from .player_world_view import PlayerWorldSettingsView
 
 DARK_STYLESHEET = """
 QMainWindow {
@@ -127,46 +132,89 @@ class MainWindow(QMainWindow):
         main_layout.setSpacing(0)
 
         # In-game Header Bar (Account balance, Level/XP, Health)
-        header_frame = QFrame()
+        class HeaderBar(QFrame):
+            def minimumSizeHint(self):
+                return QSize(600, 36)
+
+        header_frame = HeaderBar()
         header_frame.setStyleSheet("background-color: #15191F; border-bottom: 1px solid #232832; padding: 4px;")
         header_layout = QHBoxLayout(header_frame)
         header_layout.setContentsMargins(15, 3, 15, 3)
 
-        # Tokens / G
-        header_layout.addWidget(QLabel("<b>Tokens (G):</b>"))
-        self.spn_tokens = QSpinBox()
-        self.spn_tokens.setRange(0, 999999999)
-        self.spn_tokens.valueChanged.connect(self._on_tokens_changed)
-        header_layout.addWidget(self.spn_tokens)
+        # Navigation Tabs: [ 🎒 Inventar ] [ 👤 Charakter ] [ 🗺 Karte & Spawnpunkte ] [ ⚙️ Spieler & Welt ]
+        self.nav_button_group = QButtonGroup(self)
+        self.nav_button_group.setExclusive(True)
 
-        header_layout.addSpacing(20)
+        self.btn_nav_inventory = QPushButton("🎒  Inventar")
+        self.btn_nav_inventory.setCheckable(True)
+        self.btn_nav_inventory.setChecked(True)
+        self.btn_nav_inventory.setToolTip("Zu Inventar & Ausrüstung wechseln (Ctrl+1)")
+        self.nav_button_group.addButton(self.btn_nav_inventory)
 
-        # XP / Level
-        header_layout.addWidget(QLabel("<b>XP:</b>"))
-        self.spn_xp = QDoubleSpinBox()
-        self.spn_xp.setRange(0.0, 999999999.0)
-        self.spn_xp.setDecimals(2)
-        self.spn_xp.valueChanged.connect(self._on_xp_changed)
-        header_layout.addWidget(self.spn_xp)
+        self.btn_nav_character = QPushButton("👤  Charakter")
+        self.btn_nav_character.setCheckable(True)
+        self.btn_nav_character.setChecked(False)
+        self.btn_nav_character.setToolTip("Zur Charakterauswahl wechseln (Ctrl+2)")
+        self.nav_button_group.addButton(self.btn_nav_character)
 
-        header_layout.addSpacing(20)
+        self.btn_nav_map = QPushButton("🗺  Karte && Spawnpunkte")
+        self.btn_nav_map.setCheckable(True)
+        self.btn_nav_map.setChecked(False)
+        self.btn_nav_map.setToolTip("Zur Weltkarte & Spawnpunkt-Auswahl wechseln (Ctrl+3)")
+        self.nav_button_group.addButton(self.btn_nav_map)
 
-        # Player Health
-        header_layout.addWidget(QLabel("<b>Spieler-Health:</b>"))
-        self.spn_health = QDoubleSpinBox()
-        self.spn_health.setRange(0.0, 999999.0)
-        self.spn_health.setDecimals(1)
-        self.spn_health.valueChanged.connect(self._on_health_changed)
-        header_layout.addWidget(self.spn_health)
+        self.btn_nav_player_world = QPushButton("⚙️  Spieler && Welt")
+        self.btn_nav_player_world.setCheckable(True)
+        self.btn_nav_player_world.setChecked(False)
+        self.btn_nav_player_world.setToolTip("Zu Spieler- & Welteinstellungen wechseln (Ctrl+4)")
+        self.nav_button_group.addButton(self.btn_nav_player_world)
 
-        header_layout.addSpacing(20)
+        nav_btn_style = """
+            QPushButton {
+                background-color: #1A1F27;
+                color: #8C9BB0;
+                border: 1px solid #2B3340;
+                border-radius: 3px;
+                padding: 4px 14px;
+                font-family: 'Segoe UI';
+                font-weight: bold;
+                font-size: 11px;
+            }
+            QPushButton:hover {
+                background-color: #242C38;
+                color: #ECEFF4;
+                border-color: #4C5E78;
+            }
+            QPushButton:checked {
+                background-color: #1F2836;
+                color: #5DADE2;
+                border: 1px solid #3A628A;
+            }
+        """
+        self.btn_nav_inventory.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        self.btn_nav_inventory.setStyleSheet(nav_btn_style)
 
-        # Steine (Rocks)
-        header_layout.addWidget(QLabel("<b>Steine (Rocks):</b>"))
-        self.spn_rocks = QSpinBox()
-        self.spn_rocks.setRange(0, 999999999)
-        self.spn_rocks.valueChanged.connect(self._on_rocks_changed)
-        header_layout.addWidget(self.spn_rocks)
+        self.btn_nav_character.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        self.btn_nav_character.setStyleSheet(nav_btn_style)
+
+        self.btn_nav_map.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        self.btn_nav_map.setStyleSheet(nav_btn_style)
+
+        self.btn_nav_player_world.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        self.btn_nav_player_world.setStyleSheet(nav_btn_style)
+
+        self.btn_nav_inventory.clicked.connect(lambda: self._switch_page("inventory"))
+        self.btn_nav_character.clicked.connect(lambda: self._switch_page("character"))
+        self.btn_nav_map.clicked.connect(lambda: self._switch_page("map"))
+        self.btn_nav_player_world.clicked.connect(lambda: self._switch_page("player_world"))
+
+        header_layout.addWidget(self.btn_nav_inventory)
+        header_layout.addSpacing(6)
+        header_layout.addWidget(self.btn_nav_character)
+        header_layout.addSpacing(6)
+        header_layout.addWidget(self.btn_nav_map)
+        header_layout.addSpacing(6)
+        header_layout.addWidget(self.btn_nav_player_world)
 
         header_layout.addStretch()
 
@@ -179,7 +227,7 @@ class MainWindow(QMainWindow):
                 color: #88C0D0;
                 border: 1px solid #35495E;
                 border-radius: 3px;
-                padding: 3px 10px;
+                padding: 4px 10px;
                 font-family: 'Segoe UI';
                 font-weight: bold;
                 font-size: 11px;
@@ -193,7 +241,7 @@ class MainWindow(QMainWindow):
         self.btn_presets.clicked.connect(self._show_header_presets_menu)
         header_layout.addWidget(self.btn_presets)
 
-        header_layout.addSpacing(10)
+        header_layout.addSpacing(8)
 
         # Clear Entire Inventory Button
         self.btn_clear_inventory = QPushButton("🗑 Inventar leeren")
@@ -204,7 +252,7 @@ class MainWindow(QMainWindow):
                 color: #E06C75;
                 border: 1px solid #4D2628;
                 border-radius: 3px;
-                padding: 3px 8px;
+                padding: 4px 10px;
                 font-family: 'Segoe UI';
                 font-size: 11px;
             }
@@ -219,12 +267,16 @@ class MainWindow(QMainWindow):
 
         main_layout.addWidget(header_frame)
 
-        # Content area: Canvas View + Subtle Edge Toggle Flap + Collapsible Catalog Drawer
-        content_layout = QHBoxLayout()
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(0)
+        # Stacked Widget for Page Switching (Page 0: Inventory, Page 1: Character Select)
+        self.stack = QStackedWidget(self)
 
-        content_layout.addWidget(self.view, 1)
+        # Page 0: Inventory Container (Canvas View + Edge Toggle Flap + Catalog Drawer)
+        self.inventory_page = QWidget()
+        inventory_layout = QHBoxLayout(self.inventory_page)
+        inventory_layout.setContentsMargins(0, 0, 0, 0)
+        inventory_layout.setSpacing(0)
+
+        inventory_layout.addWidget(self.view, 1)
 
         self.btn_edge_toggle = QPushButton("◀\n\nK\nA\nT\nA\nL\nO\nG")
         self.btn_edge_toggle.setFixedWidth(24)
@@ -254,16 +306,53 @@ class MainWindow(QMainWindow):
                 border-left: 1px solid #3A4B62;
             }
         """)
-        content_layout.addWidget(self.btn_edge_toggle)
+        inventory_layout.addWidget(self.btn_edge_toggle)
 
         # Alias for backwards-compatibility
         self.btn_toggle_catalog = self.btn_edge_toggle
 
         self.catalog_drawer = ItemCatalogDrawer(self)
         self.catalog_drawer.setVisible(False)
-        content_layout.addWidget(self.catalog_drawer)
+        inventory_layout.addWidget(self.catalog_drawer)
 
-        main_layout.addLayout(content_layout, 1)
+        self.stack.addWidget(self.inventory_page)
+
+        # Page 1: Character Select View
+        self.character_view = CharacterSelectView(self.inventory_manager, self)
+        self.stack.addWidget(self.character_view)
+
+        # Page 2: World Map & Spawn Points View
+        self.map_view = MapView(self)
+        self.map_view.camp_selected.connect(self._on_camp_preview)
+        self.map_view.spawn_committed.connect(self._on_spawn_point_committed)
+        self.stack.addWidget(self.map_view)
+
+        # Page 3: Player & World Settings View
+        self.player_world_view = PlayerWorldSettingsView(self.inventory_manager, self)
+        self.stack.addWidget(self.player_world_view)
+
+        main_layout.addWidget(self.stack, 1)
+
+        # Keyboard shortcuts for fast page switching
+        act_nav_inv = QAction(self)
+        act_nav_inv.setShortcut(QKeySequence("Ctrl+1"))
+        act_nav_inv.triggered.connect(lambda: self._switch_page("inventory"))
+        self.addAction(act_nav_inv)
+
+        act_nav_char = QAction(self)
+        act_nav_char.setShortcut(QKeySequence("Ctrl+2"))
+        act_nav_char.triggered.connect(lambda: self._switch_page("character"))
+        self.addAction(act_nav_char)
+
+        act_nav_map = QAction(self)
+        act_nav_map.setShortcut(QKeySequence("Ctrl+3"))
+        act_nav_map.triggered.connect(lambda: self._switch_page("map"))
+        self.addAction(act_nav_map)
+
+        act_nav_pw = QAction(self)
+        act_nav_pw.setShortcut(QKeySequence("Ctrl+4"))
+        act_nav_pw.triggered.connect(lambda: self._switch_page("player_world"))
+        self.addAction(act_nav_pw)
 
     def _init_menu(self):
         menubar = self.menuBar()
@@ -354,6 +443,79 @@ class MainWindow(QMainWindow):
         self.scene.request_outfit_menu.connect(self._show_outfit_menu)
         self.catalog_drawer.item_spawn_requested.connect(self.scene.spawn_item_auto)
         self.catalog_drawer.drawer_closed.connect(self._on_catalog_closed)
+        self.character_view.avatar_changed.connect(self._on_avatar_changed)
+        self.player_world_view.data_changed.connect(self._on_player_world_data_changed)
+
+    def _switch_page(self, page_name: str):
+        if page_name == "inventory":
+            self.stack.setCurrentIndex(0)
+            self.btn_nav_inventory.setChecked(True)
+            self.view.fit_scene_in_view()
+        elif page_name == "character":
+            self.stack.setCurrentIndex(1)
+            self.btn_nav_character.setChecked(True)
+            self.character_view.update_selection_from_manager()
+        elif page_name == "map":
+            self.stack.setCurrentIndex(2)
+            self.btn_nav_map.setChecked(True)
+            self.map_view.fit_island_in_view()
+        elif page_name == "player_world":
+            self.stack.setCurrentIndex(3)
+            self.btn_nav_player_world.setChecked(True)
+            self.player_world_view.update_view_from_manager()
+
+    def _on_camp_preview(self, camp: dict):
+        """Preview selection: user clicked a camp on the map. Savegame is NOT modified."""
+        camp_name = camp.get("name", "Lager")
+        cat = camp.get("category", "")
+        self.statusBar().showMessage(
+            f"Vorschau Spawnpunkt: '{camp_name}' ({cat}) — Klicke '[ 📍 Als Spawnpunkt festlegen ]' zum Speichern.",
+            4000
+        )
+
+    def _on_spawn_point_committed(self, camp: dict):
+        """Actively commit and write the spawn coordinates directly to the savegame file on disk."""
+        if not self.inventory_manager.current_filepath:
+            QMessageBox.warning(self, "Kein Savegame geladen", "Bitte öffne zuerst ein Savegame (tHPsave.sav).")
+            return
+
+        x = float(camp.get("ingame_x", 0.0))
+        y_save = float(camp.get("ingame_z", 205.0) + 1.5)  # Altitude
+        z_save = float(camp.get("ingame_y", 0.0))          # North/South
+
+        # 1. Update ONLY coordinates in the loaded savegame
+        self.inventory_manager.set_player_spawn(x=x, y=y_save, z=z_save)
+
+        # 2. Directly save to disk (overwrite savegame file)
+        try:
+            self.inventory_manager.save_file()
+        except Exception as e:
+            QMessageBox.critical(self, "Fehler beim Speichern", f"Spawnpunkt konnte nicht gespeichert werden:\n{e}")
+            return
+
+        # 3. Re-read saved position from file
+        pos = self.inventory_manager.player_position
+        if pos:
+            # 4. Immediately move green player marker to the new camp coordinates
+            self.map_view.set_player_marker_position(pos["x"], pos["z"])
+
+        # 5. Visual feedback on button (green for 2 seconds: '✓  Spawnpunkt gespeichert!')
+        self.map_view.show_spawn_confirmed()
+
+        # 6. Status bar & title update
+        self._update_title()
+        camp_name = camp.get("name", "Lager")
+        self.statusBar().showMessage(
+            f"✓ Spawnpunkt erfolgreich auf '{camp_name}' gespeichert.",
+            5000
+        )
+
+    def _on_camp_selected(self, camp: dict):
+        self._on_camp_preview(camp)
+
+    def _on_avatar_changed(self, char_id: int):
+        self._update_title()
+        self.statusBar().showMessage(f"Charakter geändert: ID {char_id}", 4000)
 
     def _toggle_catalog(self):
         is_visible = not self.catalog_drawer.isVisible()
@@ -369,6 +531,25 @@ class MainWindow(QMainWindow):
 
     def _on_scene_tab_changed(self, tab: str):
         pass
+
+    @property
+    def spn_tokens(self) -> QSpinBox:
+        return self.player_world_view.spn_tokens
+
+    @property
+    def spn_xp(self) -> QDoubleSpinBox:
+        return self.player_world_view.spn_xp
+
+    @property
+    def spn_health(self) -> QDoubleSpinBox:
+        return self.player_world_view.spn_health
+
+    @property
+    def spn_rocks(self) -> QSpinBox:
+        return self.player_world_view.spn_rocks
+
+    def _on_player_world_data_changed(self):
+        self._update_title()
 
     def _on_tokens_changed(self, val: int):
         self.inventory_manager.tokens = val
@@ -398,27 +579,23 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"theHunter: Primal - Savegame Inventory Editor - [{filename}{mod}]")
 
     def _update_header_stats(self):
-        self.spn_tokens.blockSignals(True)
-        self.spn_xp.blockSignals(True)
-        self.spn_health.blockSignals(True)
-        self.spn_rocks.blockSignals(True)
-
-        self.spn_tokens.setValue(self.inventory_manager.tokens)
-        self.spn_xp.setValue(self.inventory_manager.xp)
-        self.spn_health.setValue(self.inventory_manager.player_health)
-        self.spn_rocks.setValue(self.inventory_manager.rocks)
-
-        self.spn_tokens.blockSignals(False)
-        self.spn_xp.blockSignals(False)
-        self.spn_health.blockSignals(False)
-        self.spn_rocks.blockSignals(False)
+        self.player_world_view.update_view_from_manager()
 
     def _load_savegame(self, filepath: Path):
         try:
             self.inventory_manager.load_file(filepath)
             self._update_header_stats()
             self.scene.refresh_items()
+            self.character_view.set_selected_avatar(self.inventory_manager.avatar)
             self._update_title()
+
+            # Update map view with current player position / closest camp
+            pos = self.inventory_manager.player_position
+            if pos:
+                self.map_view.set_active_camp_by_coordinates(pos["x"], pos["z"])
+            else:
+                self.map_view.clear_player_marker()
+
             self.statusBar().showMessage(
                 f"Geladen: {filepath} ({len(self.inventory_manager.items)} Items im Inventar)", 5000
             )

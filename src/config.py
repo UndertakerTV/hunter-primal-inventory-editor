@@ -13,10 +13,23 @@ IMAGES_DIR = ASSETS_DIR / "images"
 ICONS_DIR = ASSETS_DIR / "icons"
 ITEMS_DIR = ASSETS_DIR / "items"
 SLOT_PLACEHOLDERS_DIR = ASSETS_DIR / "slot_placeholders"
+CHARACTERS_DIR = ASSETS_DIR / "characters"
+MAP_DIR = ASSETS_DIR / "map"
+MAP_IMAGE_PATH = MAP_DIR / "world_map.png"
+MAP_ICONS_DIR = MAP_DIR / "icons"
 
 ITEMS_DB_PATH = DATA_DIR / "items_db.json"
 SLOT_DEFINITIONS_PATH = DATA_DIR / "slot_definitions.json"
 PRESETS_FILE_PATH = DATA_DIR / "presets.json"
+CAMPS_DB_PATH = DATA_DIR / "camps.json"
+
+# Playable Characters in theHunter: Primal
+CHARACTERS = [
+    {"id": 1000000, "name": "Charakter 1", "image": "character_1000000.png"},
+    {"id": 1000001, "name": "Charakter 2", "image": "character_1000001.png"},
+    {"id": 1000002, "name": "Charakter 3", "image": "character_1000002.png"},
+    {"id": 1000003, "name": "Charakter 4", "image": "character_1000003.png"},
+]
 
 # Defined 1-Click Clothing Sets
 # Slots: 18: Oberteil, 19: Hose, 20: Schuhe, 21: Hut/Helm, 22: Handschuhe, 24: Brille

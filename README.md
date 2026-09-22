@@ -1,108 +1,131 @@
 # theHunter: Primal – Savegame & Inventory GUI Editor
 
-Ein professioneller, nativer GUI-Editor für *theHunter: Primal* (`tHPsave.sav` / JSON), der das Ingame-Inventarsystem mit authentischer Dark-Military-Grafik, interaktiven Drag-and-Drop-Slots, Echtzeit-Validierung, visuellem Outfit-Manager, Loadout-Presets und automatischer Sicherheitskopie detailgetreu nachbildet.
+Ein professioneller, nativer GUI-Editor für *theHunter: Primal* (`tHPsave.sav` / JSON), der das Ingame-Inventarsystem mit authentischer Dark-Military-Grafik, interaktiven Drag-and-Drop-Slots, Echtzeit-Validierung, visuellem Outfit-Manager, interaktiver 4K-Weltkarte, Charakterauswahl, Loadout-Presets und vollständiger Spieler- & Weltverwaltung detailgetreu nachbildet.
 
-![theHunter: Primal GUI - Ausrüstung](assets/images/screenshot_equipment.png)
+![theHunter: Primal GUI - Inventar & Ausrüstung](assets/images/screenshot_page_inventory.png)
 
 ---
 
 ## Inhaltsverzeichnis
-- [Highlights & Neue Funktionen](#highlights--neue-funktionen)
-- [Programmansichten](#programmansichten)
+- [Highlights & Kernfunktionen](#highlights--kernfunktionen)
+- [Die 4 Hauptansichten](#die-4-hauptansichten)
+  - [1. 🎒 Inventar & Ausrüstung](#1--inventar--ausrüstung)
+  - [2. 👤 Charakterauswahl](#2--charakterauswahl)
+  - [3. 🗺 Karte & Spawnpunkte](#3--karte--spawnpunkte)
+  - [4. ⚙️ Spieler- & Welteinstellungen](#4-️-spieler--welteinstellungen)
+- [Spezialfunktionen im Detail](#spezialfunktionen-im-detail)
+  - [1-Klick-Outfits & Kleidungssets](#1-klick-outfits--kleidungssets)
+  - [Echtzeit Item-Katalog (F2)](#echtzeit-item-katalog-f2)
+  - [Preset-System (Loadout-Manager)](#preset-system-loadout-manager)
 - [Detaillierte Slot-Erklärung (mit Referenzbildern)](#detaillierte-slot-erklärung-mit-referenzbildern)
   - [Ausrüstung & Rucksack (Slots 1–12)](#ausrüstung--rucksack-slots-112)
   - [Kleidung & Körperzonen (Slots 18–24)](#kleidung--körperzonen-slots-1824)
 - [Tastenkürzel & Bedienung](#tastenkürzel--bedienung)
 - [Installation & Start](#installation--start)
-- [Savegame-Sicherheit](#savegame-sicherheit)
+- [Savegame-Sicherheit & Backup-System](#savegame-sicherheit--backup-system)
 
 ---
 
-## Highlights & Neue Funktionen
+## Highlights & Kernfunktionen
 
-- **Authentisches Dark-Military UI**:
-  - Scharfe, skalierbare Vektor-Panels im Stil der Spieloberfläche.
-  - Echte Drop-Slots mit dezenten Platzhalter-Silhouetten (Waffen, Munition, Visiere, Kleidung, Tools).
+- **Aufgeräumte 4-Seiten-Navigation**:
+  - Großzügige, unkomprimierte Navigations-Tabs im oberen Header:
+    `[ 🎒 Inventar ]` `[ 👤 Charakter ]` `[ 🗺 Karte & Spawnpunkte ]` `[ ⚙️ Spieler & Welt ]`
+  - Direkte Shortcuts `Ctrl+1` bis `Ctrl+4` für blitzschnellen Wechsel.
+  - Rechtsbündige Schnell-Aktionen: `[ ⚡ Presets ▾ ]` und `[ 🗑 Inventar leeren ]`.
+
+- **Umfassendes Spieler- & Welteinstellungen-Dashboard ("⚙️ Spieler & Welt")**:
+  - **Spieler-Attribute**: Tokens (`tokens`), Erfahrungspunkte (`xp`), Gesundheit (`health`), Steine (`collectable.rock`) mit Max- & Heil-Schnelltasten.
+  - **Intro überspringen**: 1-Klick-Checkbox für `seen_intro`, um direkt am gewählten Spawnpunkt zu starten.
+  - **Freigeschaltete Baupläne / Items**: Interaktive Checkliste für `unlocked_items` (Transmitter, Axt, Armbrust, Munition etc.) mit Schnellwahltasten `[ Alle freischalten ]` und `[ Alle sperren ]`.
+  - **Welt & Umwelt**: Stufenloser Schieberegler für Tageszeit (`world.time_of_day`) von 0.0 bis 24.0 Uhr mit Schnellwahl (*Morgen*, *Mittag*, *Abend*, *Nacht*) sowie Sturmstärke (`world.severity`).
+  - **Jagd-Statistiken**: Kill-Zähler für alle 6 Dinosaurier-Spezies (*T-Rex*, *T-Rex Primal Apex*, *Triceratops*, *Utahraptor*, *Velociraptor*, *Quetzalcoatlus*).
+
+- **Interaktive Insel-Weltkarte & Spawnpunkt-Manager ("🗺 Karte & Spawnpunkte")**:
+  - Gestochen scharfe, voll zoombare und verschiebbare 4096×4096 px Satellitenkarte von *Primal Eden*.
+  - Alle 25 offiziellen Lager und Außenposten mit authentischen Karten-Icons nach 5 Kategorien: *Crown*, *Forschung*, *Militär*, *Pionier* und *Tribal*.
+  - 2-Stufen-Spawnauswahl: Klick zur Vorschau (rotes Fadenkreuz) und Commit-Button `[ 📍 Als Spawnpunkt festlegen ]` zur dauerhaften Übernahme ins Savegame.
+  - Grüner Positionsmarker zeigt immer den aktuellen Spieler-Spawnpunkt im Spiel.
+
+- **Visuelle Charakterauswahl ("👤 Charakter")**:
+  - Wähle deinen Überlebenden aus allen 4 Ingame-Charakteren (2 männliche, 2 weibliche Pioniere).
+  - Interaktive, animierte Auswahlkarten mit Neon-Leuchtramen und automatischer Synchronisation der Avatar-ID (`1000000`–`1000003`).
+
+- **Authentisches Dark-Military Inventar-Canvas ("🎒 Inventar")**:
+  - Scharfe, skalierbare Vektor-Panels mit echten Drop-Slots und Platzhalter-Silhouetten.
+  - Echtes 2-Spalten-Waffenlayout (2x1 Spans) für Langwaffen und Großkaliber.
   - Dynamisches Drag-and-Drop-Feedback: Neon-Grün (`#2ECC71`) bei gültigen Slots, Warn-Rot (`#E74C3C`) bei ungültigen Slots.
-  - Automatisches Einrasten und synchrone Aktualisierung des Savegames.
-
-- **Echtzeit Item-Katalog Seitenleiste (`F2`)**:
-  - Aufklappbare Seitenleiste am rechten Fensterrand mit Zugriff auf alle 82+ Ingame-Gegenstände.
-  - Live-Textsuche nach Item-Name oder Item-ID.
-  - Schnellfilter nach Kategorien (*Waffen*, *Munition*, *Scopes*, *Kleidung*, *Tools*).
-  - **Drag & Drop**: Gegenstände direkt aus dem Katalog auf freie Slots oder in den Rucksack ziehen.
-  - **Doppelklick**: Rüstet das Item automatisch in den ersten passenden freien Slot oder Rucksack aus.
-
-- **1-Klick-Outfits mit visuellem Icon-Menü**:
-  - Im Tab *Kleidung* öffnet `[ 👔 Outfit wählen ▾ ]` ein maßgeschneidertes Popup-Menü mit echten Ingame-Icons aller Set-Teile (Hut, Brille, Oberteil, Handschuhe, Hose, Schuhe).
-  - Aktives Set-Highlighting (grüner Haken `✓` und Hervorhebung des getragenen Sets).
-  - Option `[✓] Vorherige Kleidung in Rucksack verschieben` verhindert das versehentliche Löschen vorheriger Kleidung.
-  - Enthaltene Sets: *Pioneer Gear*, *Settler Gear*, *Merc Navy*, *Merc Grunt*, *Merc Spec Ops*, *Noble Hunting (Khaki)*, *Noble Hunting (Camo)* und *XenoCorps*.
-
-- **Preset-System (Loadout-Manager)**:
-  - Sichere dein gesamtes Inventar (Slots 1–24) mit einem Klick als wiederverwendbares Preset in `data/presets.json`.
-  - Schnellzugriff über den Header-Button `[ ⚡ Presets ▾ ]` oder das Menü `Bearbeiten -> Presets`.
-  - Beliebig viele eigene Loadouts erstellen (z. B. *"Sniper-Jagd"*, *"Bogen-Pirsch"*, *"Schwere Kampfausrüstung"*).
-  - Kein Zwang zu vorgegebenen Profilen – du verwaltest exakt deine eigenen Presets.
-  - Preset-Löschfunktion zum sauberen Entfernen veralteter Vorlagen.
-
-- **Inventar komplett leeren ("Von 0 starten")**:
-  - Schneller Neustart über den Header-Button `[ 🗑 Inventar leeren ]` oder `Ctrl+Shift+Delete`.
-  - Sicherheitsabfrage schützt vor versehentlichem Leeren.
-  - Entfernt alle Gegenstände aus Waffen, Munition, Scopes, Kleidung und Rucksack in einem Zug.
-
-- **Ground / Wegwerf-Zone (Steine)**:
-  - Authentisches steiniges Ablagefeld auf der linken Seite.
-  - Items einfach auf das Ground-Feld ziehen, um sie schnell und unkompliziert aus dem Inventar zu löschen.
-
-- **Spieler-Werte direkt im Header anpassen**:
-  - **Tokens (Credits G)**
-  - **XP / Level**
-  - **Spieler-Gesundheit (Health)**
-  - **Steine (Rocks)**
 
 ---
 
-## Programmansichten
+## Die 4 Hauptansichten
 
-### Ausrüstungs- & Rucksack-Ansicht
-Die primäre Arbeitsfläche für Waffen, Visiere, Munition, Tools und den 10x3-Rucksack:
-![Ausrüstung Screenshot](assets/images/screenshot_equipment.png)
+### 1. 🎒 Inventar & Ausrüstung
+Die primäre Arbeitsfläche für Waffen, Visiere, Munition, Werkzeuge, den 10×3-Rucksack sowie das Puppen-Kleidungsraster:
+![Inventar & Ausrüstung](assets/images/screenshot_page_inventory.png)
 
-### Kleidung & Puppen-Layout
-Symmetrisches Ankleide-Layout mit Körper-Silhouette und visueller Outfit-Auswahl:
-![Kleidung Screenshot](assets/images/screenshot_clothing.png)
+---
 
-### Visuelles Outfit-Auswahlmenü
-Jedes Set zeigt die echten Ingame-Icons aller enthaltenen Kleidungsstücke:
-![Outfit Menü Screenshot](assets/images/screenshot_outfit_menu.png)
+### 2. 👤 Charakterauswahl
+Wähle deinen Überlebenden mit einem Klick aus den 4 detaillierten Charakterkarten aus:
+![Charakterauswahl](assets/images/screenshot_page_character.png)
 
-### Ausklappbarer Item-Katalog (`F2`)
-Schnelles Suchen, Filtern und Hinzufügen beliebiger Items per Drag & Drop oder Doppelklick:
-![Katalog Screenshot](assets/images/screenshot_catalog.png)
+---
+
+### 3. 🗺 Karte & Spawnpunkte
+Vollständig navigierbare 4K-Inselkarte zur Auswahl und Speicherung deines Spawnpunktes an einem der 25 Camps:
+![Karte & Spawnpunkte](assets/images/screenshot_page_map.png)
+
+---
+
+### 4. ⚙️ Spieler- & Welteinstellungen
+Zentrales Dashboard für Währung, XP, Gesundheit, freigeschaltete Ausrüstung, Tageszeit, Wetter und Dinosaurier-Kills:
+![Spieler- & Welteinstellungen](assets/images/screenshot_page_player_world.png)
+
+---
+
+## Spezialfunktionen im Detail
+
+### 1-Klick-Outfits & Kleidungssets
+Im Tab *Kleidung* der Inventaransicht öffnet `[ 👔 Outfit wählen ▾ ]` ein visuelles Popup-Menü mit echten Icons aller Set-Teile:
+![Outfit Menü](assets/images/screenshot_outfit_menu.png)
+
+- **Enthaltene Sets**: *Pioneer Gear*, *Settler Gear*, *Merc Navy*, *Merc Grunt*, *Merc Spec Ops*, *Noble Hunting (Khaki)*, *Noble Hunting (Camo)* und *XenoCorps*.
+- **Intelligente Rucksack-Verlagerung**: Bestehende Kleidung wird automatisch in den Rucksack verschoben, sodass keine Ausrüstung verloren geht.
+
+### Echtzeit Item-Katalog (`F2`)
+Die am rechten Fensterrand ausklappbare Schublade bietet direkten Zugriff auf alle 82+ Ingame-Items:
+![Item-Katalog](assets/images/screenshot_catalog.png)
+
+- **Live-Suche & Filter**: Nach Name, ID oder Kategorie (*Waffen*, *Munition*, *Scopes*, *Kleidung*, *Tools*).
+- **Drag & Drop**: Gegenstände direkt aus dem Katalog auf freie Slots oder in den Rucksack ziehen.
+- **Doppelklick**: Rüstet das Item automatisch in den ersten passenden freien Slot aus.
+
+### Preset-System (Loadout-Manager)
+- Speichere komplette Ausrüstungs-Layouts mit einem Klick in `data/presets.json`.
+- Schneller Aufruf über `[ ⚡ Presets ▾ ]` im Header oder das Menü `Bearbeiten -> Presets`.
+- Beliebig viele eigene Profile (*"Sniper-Jagd"*, *"Bogen-Pirsch"*, *"Schwere Expedition"* etc.).
 
 ---
 
 ## Detaillierte Slot-Erklärung (mit Referenzbildern)
 
-In *theHunter: Primal* wird jedem Ausrüstungs- und Kleidungsplatz im Savegame eine feste numerische **Slot-ID** zugewiesen. Die folgenden Referenzbilder veranschaulichen die Zuordnung exakt anhand der roten Ziffern.
+In *theHunter: Primal* wird jedem Ausrüstungs- und Kleidungsplatz im Savegame eine feste numerische **Slot-ID** zugewiesen:
 
 ### Ausrüstung & Rucksack (Slots 1–12)
-
-Das folgende Referenzbild zeigt die Positionen der Ausrüstungs-Slots im Spiel:
 
 ![Referenz Ausrüstungs-Slots](assets/images/ref_equipment.png)
 
 | Slot-ID | Bezeichnung | Zulässige Gegenstände | Beschreibung & Funktion |
 |:---:|---|---|---|
-| **1** | **Rucksack (Backpack)** | Alle Gegenstände | Der Hauptspeicher für Gegenstände. Wird im Editor als scrollbares Raster mit 10 Spalten x 3 Reihen (30 Items pro Seite) mit Kategoriefiltern dargestellt. |
+| **1** | **Rucksack (Backpack)** | Alle Gegenstände | Hauptspeicher für Gegenstände. Im Editor als scrollbares Raster mit 10 Spalten × 3 Reihen dargestellt. |
 | **2** | **Primärwaffe (Waffe 1)** | Gewehre, Schrotflinten, Bögen, Handfeuerwaffen, Nahkampf | Hauptwaffe auf Schnellwahltaste 1. Unterstützt horizontale 2x1-Darstellung im Canvas. |
 | **3** | **Sekundärwaffe (Waffe 2)** | Gewehre, Schrotflinten, Bögen, Handfeuerwaffen, Nahkampf | Zweitwaffe auf Schnellwahltaste 2. |
 | **4** | **Tertiärwaffe (Waffe 3)** | Gewehre, Schrotflinten, Bögen, Handfeuerwaffen, Nahkampf, Macheten | Drittwaffe / Nahkampfwaffe auf Schnellwahltaste 3. |
-| **8** | **Munition für Waffe 1** | Patronen, Schrot, Pfeile, Bolzen | Munitions-Slot, der direkt Waffe 1 (Slot 2) zugeordnet ist. Erlaubt Anpassung der Stapelgröße. |
+| **8** | **Munition für Waffe 1** | Patronen, Schrot, Pfeile, Bolzen | Munitions-Slot direkt für Waffe 1 (Slot 2). |
 | **9** | **Munition für Waffe 2** | Patronen, Schrot, Pfeile, Bolzen | Munitions-Slot für Waffe 2 (Slot 3). |
 | **10** | **Munition für Waffe 3** | Patronen, Schrot, Pfeile, Bolzen | Munitions-Slot für Waffe 3 (Slot 4). |
-| **5** | **Visier / Scope für Waffe 1** | Zielfernrohre, Reflexvisiere | Visieraufsatz, der auf Waffe 1 montiert wird. |
+| **5** | **Visier / Scope für Waffe 1** | Zielfernrohre, Reflexvisiere | Visieraufsatz für Waffe 1. |
 | **6** | **Visier / Scope für Waffe 2** | Zielfernrohre, Reflexvisiere | Visieraufsatz für Waffe 2. |
 | **7** | **Visier / Scope für Waffe 3** | Zielfernrohre, Reflexvisiere | Visieraufsatz für Waffe 3. |
 | **11** | **Schnellzugriff 1 (Tool 1)** | Medizinflaschen, Ferngläser, Lockrufer, Sender | Werkzeug / Verbrauchsgut auf Schnellwahltaste 4. |
@@ -111,8 +134,6 @@ Das folgende Referenzbild zeigt die Positionen der Ausrüstungs-Slots im Spiel:
 ---
 
 ### Kleidung & Körperzonen (Slots 18–24)
-
-Das folgende Referenzbild zeigt die Positionen der Kleidungs-Slots an der Körpersilhouette:
 
 ![Referenz Kleidung-Slots](assets/images/ref_clothing.png)
 
@@ -125,25 +146,24 @@ Das folgende Referenzbild zeigt die Positionen der Kleidungs-Slots an der Körpe
 | **19** | **Hose (Pants)** | Beine / Unterkörper | Cargohosen, Tarnhosen, Rüstungshosen |
 | **20** | **Schuhe / Stiefel (Boots)** | Füße | Wanderschuhe, Kampfstiefel |
 
-> [!TIP]
-> Verwende den Button **`[ 👔 Outfit wählen ▾ ]`** im Kleidung-Tab, um ein komplettes Outfit mit einem Klick anzulegen. Bestehende Kleidungsstücke werden dabei automatisch sicher in den Rucksack (Slot 1) verschoben.
-
 ---
 
 ## Tastenkürzel & Bedienung
 
 | Taste / Aktion | Bereich | Funktion |
 |---|---|---|
+| **Ctrl + 1** | Navigation | Zu **Inventar & Ausrüstung** wechseln |
+| **Ctrl + 2** | Navigation | Zu **Charakterauswahl** wechseln |
+| **Ctrl + 3** | Navigation | Zu **Karte & Spawnpunkte** wechseln |
+| **Ctrl + 4** | Navigation | Zu **Spieler- & Welteinstellungen** wechseln |
 | **Strg + O** | Datei | Savegame manuell über Dateidialog öffnen |
 | **Strg + Shift + O** | Datei | Savegame automatisch aus dem Steam-Pfad erkennen und laden |
 | **Strg + S** | Datei | Speichern (erstellt automatisch ein zeitgestempeltes Backup) |
 | **Ctrl + Shift + Del** | Bearbeiten | **Gesamtes Inventar leeren** (mit Sicherheitsabfrage) |
 | **F2** | Ansicht | **Item-Katalog Seitenleiste** ein- / ausblenden |
-| **1** | Ansicht | Zum **Ausrüstungs-Tab** wechseln |
-| **2** | Ansicht | Zum **Kleidungs-Tab** wechseln |
-| **F** | Canvas | Ansicht zentrieren & an Fenstergröße anpassen (*Fit to View*) |
-| **Mausrad (mit Strg)** | Canvas | Stufenlos Hinein- / Herauszoomen |
-| **Mittlere Maustaste** | Canvas | Ansicht verschieben (*Pan*) |
+| **F** | Canvas / Karte | Ansicht zentrieren & an Fenstergröße anpassen (*Fit to View*) |
+| **Mausrad** | Canvas / Karte | Stufenlos Hinein- / Herauszoomen |
+| **Mittlere Maustaste** | Canvas / Karte | Ansicht verschieben (*Pan*) |
 | **Drag & Drop** | Items | Items zwischen Slots, Rucksack und Ground verschieben |
 | **Doppelklick** | Katalog | Item aus dem Katalog automatisch in passenden Slot ausrüsten |
 | **Rechtsklick** | Item | Kontextmenü öffnen (Menge/Zustand bearbeiten, in Rucksack legen, Löschen) |
@@ -177,15 +197,15 @@ python tests/test_editor.py
 
 ---
 
-## Savegame-Sicherheit
+## Savegame-Sicherheit & Backup-System
 
-Der Editor wurde mit Fokus auf maximale Datensicherheit entwickelt:
+Der Editor wurde mit Fokus auf maximale Datensicherheit und Integrität entwickelt:
 1. **Automatischer Steam-Pfad**:
    Der Editor sucht standardmäßig unter:
    `...\Steam\userdata\[DEINE_ID]\322920\remote\tHPsave.sav`
-2. **Automatisches Backup vor jedem Schreibvorgang**:
-   Beim Klick auf *Speichern* wird eine Sicherheitskopie im Format:
+2. **Automatisches Sicherheits-Backup**:
+   Beim Klick auf *Speichern* wird automatisch eine Kopie im Format:
    `tHPsave.sav.bak_YYYYMMDD_HHMMSS`
    im selben Verzeichnis angelegt.
-3. **Erhalt aller weiteren Spieldaten**:
-   Alle nicht im Editor berührten JSON-Daten (Spielerkoordinaten, Weltzustand, Dinosaurier-Kills, Spawn-Punkte etc.) bleiben vollständig unangetastet erhalten.
+3. **Vollständige Datenerhaltung**:
+   Alle JSON-Strukturen und Parameter bleiben unangetastet erhalten und werden mit den vom Spiel geforderten Datentypen (z. B. Fließkomma für XP, Health, Tageszeit) serialisiert.

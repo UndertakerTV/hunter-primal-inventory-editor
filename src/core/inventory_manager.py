@@ -86,6 +86,204 @@ class InventoryManager:
         self.raw_data["collectable"]["rock"] = int(value)
         self._is_modified = True
 
+    @property
+    def avatar(self) -> int:
+        val = self.raw_data.get("avatar")
+        if val is None:
+            return 1000000
+        try:
+            return int(val)
+        except (ValueError, TypeError):
+            return 1000000
+
+    @avatar.setter
+    def avatar(self, value: int):
+        self.raw_data["avatar"] = int(value)
+        self._is_modified = True
+
+    @property
+    def seen_intro(self) -> bool:
+        return bool(self.raw_data.get("seen_intro", False))
+
+    @seen_intro.setter
+    def seen_intro(self, value: bool):
+        self.raw_data["seen_intro"] = bool(value)
+        self._is_modified = True
+
+    @property
+    def unlocked_items(self) -> List[int]:
+        items = self.raw_data.get("unlocked_items")
+        if not isinstance(items, list):
+            return []
+        res = []
+        for x in items:
+            try:
+                res.append(int(x))
+            except (ValueError, TypeError):
+                pass
+        return res
+
+    @unlocked_items.setter
+    def unlocked_items(self, value: List[int]):
+        self.raw_data["unlocked_items"] = [int(x) for x in value]
+        self._is_modified = True
+
+    def is_item_unlocked(self, item_id: int) -> bool:
+        return int(item_id) in self.unlocked_items
+
+    def unlock_item(self, item_id: int):
+        cur = self.unlocked_items
+        iid = int(item_id)
+        if iid not in cur:
+            cur.append(iid)
+            self.unlocked_items = cur
+
+    def lock_item(self, item_id: int):
+        cur = self.unlocked_items
+        iid = int(item_id)
+        if iid in cur:
+            cur.remove(iid)
+            self.unlocked_items = cur
+
+    def unlock_all_items(self, item_ids: Optional[List[int]] = None):
+        if item_ids is None:
+            item_ids = [1008, 1009, 1010, 1016, 1017, 1018, 1019]
+        cur = set(self.unlocked_items)
+        for iid in item_ids:
+            cur.add(int(iid))
+        self.unlocked_items = sorted(list(cur))
+
+    def lock_all_items(self):
+        self.unlocked_items = []
+
+    @property
+    def world_settings(self) -> Dict[str, Any]:
+        world = self.raw_data.get("world")
+        if not isinstance(world, dict):
+            world = {}
+            self.raw_data["world"] = world
+        return world
+
+    @property
+    def time_of_day(self) -> float:
+        w = self.world_settings
+        val = w.get("time_of_day", 12.0)
+        try:
+            return float(val)
+        except (ValueError, TypeError):
+            return 12.0
+
+    @time_of_day.setter
+    def time_of_day(self, value: float):
+        self.world_settings["time_of_day"] = float(value)
+        self._is_modified = True
+
+    @property
+    def weather_severity(self) -> float:
+        w = self.world_settings
+        val = w.get("severity", 1.0)
+        try:
+            return float(val)
+        except (ValueError, TypeError):
+            return 1.0
+
+    @weather_severity.setter
+    def weather_severity(self, value: float):
+        self.world_settings["severity"] = float(value)
+        self._is_modified = True
+
+    @property
+    def kill_stats(self) -> Dict[str, int]:
+        """Returns dinosaur kill counts as dictionary of {dino_name: int}."""
+        raw_kills = self.raw_data.get("kills")
+        if not isinstance(raw_kills, dict):
+            raw_kills = {}
+            self.raw_data["kills"] = raw_kills
+        res: Dict[str, int] = {}
+        for k, v in raw_kills.items():
+            if v is None:
+                res[k] = 0
+            else:
+                try:
+                    res[k] = int(v)
+                except (ValueError, TypeError):
+                    res[k] = 0
+        return res
+
+    def get_kill_count(self, dino_key: str) -> int:
+        kills = self.kill_stats
+        return kills.get(dino_key, 0)
+
+    def set_kill_count(self, dino_key: str, count: int):
+        if not isinstance(self.raw_data.get("kills"), dict):
+            self.raw_data["kills"] = {}
+        self.raw_data["kills"][dino_key] = int(count)
+        self._is_modified = True
+
+    @property
+    def player_position(self) -> Optional[Dict[str, float]]:
+        """Get player 3D spawn coordinates if set."""
+        pos = self.raw_data.get("position")
+        if isinstance(pos, dict) and "x" in pos and "y" in pos and "z" in pos:
+            try:
+                return {
+                    "x": float(pos["x"]),
+                    "y": float(pos["y"]),
+                    "z": float(pos["z"]),
+                    "yaw": float(pos.get("yaw", 0.0))
+                }
+            except (ValueError, TypeError):
+                return None
+        return None
+
+    def set_player_spawn(self, x: float, y: float, z: float, yaw: Optional[float] = None) -> None:
+        """Set player spawn position.
+        In the Avalanche engine save format:
+        - x: horizontal East/West
+        - y: altitude / height above terrain
+        - z: horizontal North/South
+        """
+        curr_yaw = 0.0
+        curr_pos = self.raw_data.get("position")
+        if isinstance(curr_pos, dict):
+            try:
+                curr_yaw = float(curr_pos.get("yaw", 0.0))
+            except (ValueError, TypeError):
+                curr_yaw = 0.0
+
+        if "position" not in self.raw_data or not isinstance(self.raw_data["position"], dict):
+            self.raw_data["position"] = {}
+
+        self.raw_data["position"]["x"] = float(x)
+        self.raw_data["position"]["y"] = float(y)
+        self.raw_data["position"]["z"] = float(z)
+        self.raw_data["position"]["yaw"] = float(yaw if yaw is not None else curr_yaw)
+
+        self._is_modified = True
+
+    def get_closest_camp(self, camps: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """Find the camp closest to the current player position (2D Euclidean distance on horizontal plane)."""
+        pos = self.player_position
+        if not pos or not camps:
+            return None
+
+        # Player horizontal coordinates: px = pos['x'], pz = pos['z']
+        # Camp coordinates in data/camps.json: ingame_x, ingame_y (ingame_y corresponds to savegame z)
+        px = pos["x"]
+        pz = pos["z"]
+
+        closest = None
+        min_dist_sq = float("inf")
+        for camp in camps:
+            cx = camp.get("ingame_x", 0.0)
+            cz = camp.get("ingame_y", 0.0)
+            dist_sq = (px - cx) ** 2 + (pz - cz) ** 2
+            if dist_sq < min_dist_sq:
+                min_dist_sq = dist_sq
+                closest = camp
+
+        return closest
+
     def load_file(self, filepath: str | Path) -> bool:
         """Load and parse a savegame file."""
         path = Path(filepath)
@@ -129,12 +327,36 @@ class InventoryManager:
         # Update inventory array in raw_data
         self.raw_data["inventory"] = [item.to_dict() for item in self.items]
 
-        # Ensure xp is float format required by the game if present and not None
+        # Ensure xp and health are float format required by the game if present and not None
         if self.raw_data.get("xp") is not None:
             try:
                 self.raw_data["xp"] = float(self.raw_data["xp"])
             except (ValueError, TypeError):
                 pass
+
+        if self.raw_data.get("health") is not None:
+            try:
+                self.raw_data["health"] = float(self.raw_data["health"])
+            except (ValueError, TypeError):
+                pass
+
+        # Ensure world values are float format if present
+        if isinstance(self.raw_data.get("world"), dict):
+            world_dict = self.raw_data["world"]
+            if "time_of_day" in world_dict and world_dict["time_of_day"] is not None:
+                try:
+                    world_dict["time_of_day"] = float(world_dict["time_of_day"])
+                except (ValueError, TypeError):
+                    pass
+            if "severity" in world_dict and world_dict["severity"] is not None:
+                try:
+                    world_dict["severity"] = float(world_dict["severity"])
+                except (ValueError, TypeError):
+                    pass
+
+        # Ensure unlocked_items is integer list
+        if isinstance(self.raw_data.get("unlocked_items"), list):
+            self.raw_data["unlocked_items"] = [int(x) for x in self.raw_data["unlocked_items"]]
 
         # Write formatted JSON
         with open(save_path, "w", encoding="utf-8") as f:

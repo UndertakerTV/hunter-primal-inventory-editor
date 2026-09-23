@@ -325,10 +325,14 @@ class MainWindow(QMainWindow):
         self.map_view = MapView(self)
         self.map_view.camp_selected.connect(self._on_camp_preview)
         self.map_view.spawn_committed.connect(self._on_spawn_point_committed)
+        self.map_view.fog_mode_selected.connect(self._on_map_fog_mode_selected)
+        self.map_view.reveal_map_requested.connect(self._on_map_reveal_all)
+        self.map_view.reset_fog_requested.connect(self._on_map_reset_fog)
         self.stack.addWidget(self.map_view)
 
         # Page 3: Player & World Settings View
         self.player_world_view = PlayerWorldSettingsView(self.inventory_manager, self)
+        self.player_world_view.data_changed.connect(self._on_player_world_data_changed)
         self.stack.addWidget(self.player_world_view)
 
         main_layout.addWidget(self.stack, 1)
@@ -513,6 +517,24 @@ class MainWindow(QMainWindow):
     def _on_camp_selected(self, camp: dict):
         self._on_camp_preview(camp)
 
+    def _on_map_fog_mode_selected(self, mode: str):
+        self.inventory_manager.set_fog_mode(mode)
+        self.player_world_view.update_view_from_manager()
+        self.map_view.set_fog_mode(mode)
+        self._update_title()
+        if mode == "island":
+            self.statusBar().showMessage("🏝 Insel-Modus aktiviert: 100% organische Land-Aufdeckung ohne Kanten.", 4000)
+        elif mode == "box":
+            self.statusBar().showMessage("📦 Voll-Raster-Modus aktiviert: 64x64 Box (alle 4096 Zellen aufgedeckt).", 4000)
+        elif mode == "reset":
+            self.statusBar().showMessage("🌫 Nebel-Modus aktiviert: Karte auf 0% zurückgesetzt.", 4000)
+
+    def _on_map_reveal_all(self):
+        self._on_map_fog_mode_selected("island")
+
+    def _on_map_reset_fog(self):
+        self._on_map_fog_mode_selected("reset")
+
     def _on_avatar_changed(self, char_id: int):
         self._update_title()
         self.statusBar().showMessage(f"Charakter geändert: ID {char_id}", 4000)
@@ -549,6 +571,8 @@ class MainWindow(QMainWindow):
         return self.player_world_view.spn_rocks
 
     def _on_player_world_data_changed(self):
+        mode = self.inventory_manager.get_active_fog_mode()
+        self.map_view.set_fog_mode(mode)
         self._update_title()
 
     def _on_tokens_changed(self, val: int):
@@ -595,6 +619,10 @@ class MainWindow(QMainWindow):
                 self.map_view.set_active_camp_by_coordinates(pos["x"], pos["z"])
             else:
                 self.map_view.clear_player_marker()
+
+            # Sync map view fog mode
+            fog_mode = self.inventory_manager.get_active_fog_mode()
+            self.map_view.set_fog_mode(fog_mode)
 
             self.statusBar().showMessage(
                 f"Geladen: {filepath} ({len(self.inventory_manager.items)} Items im Inventar)", 5000

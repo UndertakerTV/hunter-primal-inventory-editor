@@ -614,6 +614,43 @@ class PlayerWorldSettingsView(QWidget):
         presets_sev_row.addWidget(btn_sev_storm)
 
         layout.addLayout(presets_sev_row)
+
+        # Section: Fog of War / Map Uncovering
+        sep2 = QFrame()
+        sep2.setFrameShape(QFrame.Shape.HLine)
+        sep2.setStyleSheet("color: #232832; margin-top: 6px; margin-bottom: 6px;")
+        layout.addWidget(sep2)
+
+        lbl_fog_title = QLabel("Karten-Erkundung / Nebel des Krieges (world_map):")
+        lbl_fog_title.setStyleSheet("color: #D8DEE9; font-weight: bold; font-size: 11px;")
+        layout.addWidget(lbl_fog_title)
+
+        self.lbl_fog_status = QLabel("Status: Nebel aktiv (0.0% aufgedeckt)")
+        self.lbl_fog_status.setStyleSheet("color: #8C9BB0; font-size: 11px;")
+        layout.addWidget(self.lbl_fog_status)
+
+        fog_btns_row = QHBoxLayout()
+        fog_btns_row.setSpacing(8)
+
+        self.btn_reveal_island = QPushButton("🏝️  Insel (Organisch)")
+        self.btn_reveal_island.setToolTip("Deckt die Insel organisch entlang der Küstenlinie auf (Original-Ingame-Look).")
+        self.btn_reveal_island.clicked.connect(self._on_reveal_island_clicked)
+        fog_btns_row.addWidget(self.btn_reveal_island)
+
+        self.btn_reveal_box = QPushButton("⏹️  Block (64x64)")
+        self.btn_reveal_box.setToolTip("Deckt das maximale 64x64-Zentrumsraster auf. Der äußere Ozean bleibt ingame technisch bedingt schwarz.")
+        self.btn_reveal_box.clicked.connect(self._on_reveal_box_clicked)
+        fog_btns_row.addWidget(self.btn_reveal_box)
+
+        self.btn_reset_fog = QPushButton("🌫️  Reset")
+        self.btn_reset_fog.setToolTip("Setzt alle Bytes auf 0x00 (vollständiger Nebel).")
+        self.btn_reset_fog.clicked.connect(self._on_reset_fog_clicked)
+        fog_btns_row.addWidget(self.btn_reset_fog)
+
+        # Backward compatibility aliases
+        self.btn_reveal_map = self.btn_reveal_island
+
+        layout.addLayout(fog_btns_row)
         layout.addStretch()
 
         return card
@@ -750,6 +787,9 @@ class PlayerWorldSettingsView(QWidget):
             spn.setValue(self.inventory_manager.get_kill_count(key))
             spn.blockSignals(False)
 
+        # 5. Fog of War
+        self._update_fog_status_label()
+
         self.blockSignals(False)
 
     # --------------------------------------------------------------------------
@@ -842,3 +882,152 @@ class PlayerWorldSettingsView(QWidget):
     def _boost_all_kills(self):
         for key, spn in self.kill_spinboxes.items():
             spn.setValue(spn.value() + 100)
+
+    def _on_reveal_island_clicked(self):
+        self.inventory_manager.reveal_island_map()
+        self._update_fog_status_label()
+        self.data_changed.emit()
+
+    def _on_reveal_box_clicked(self):
+        self.inventory_manager.reveal_box_map()
+        self._update_fog_status_label()
+        self.data_changed.emit()
+
+    def _on_reveal_map_clicked(self):
+        self._on_reveal_island_clicked()
+
+    def _on_reset_fog_clicked(self):
+        self.inventory_manager.reset_map_fog()
+        self._update_fog_status_label()
+        self.data_changed.emit()
+
+    def _update_fog_status_label(self):
+        if not hasattr(self, "lbl_fog_status"):
+            return
+        stats = self.inventory_manager.get_map_revealed_stats()
+        pct = stats["percentage"]
+        rev = stats["revealed_cells"]
+        tot = stats["total_cells"]
+        mode = self.inventory_manager.get_active_fog_mode()
+
+        if mode == "island":
+            badge = "<span style='background-color: #1A3828; color: #2ECC71; border: 1px solid #2ECC71; padding: 2px 7px; border-radius: 3px; font-weight: bold;'>✓ INSEL VOLLSTÄNDIG AUFGEDECKT</span>"
+            txt = f"{badge} <span style='color: #8C9BB0; font-size: 11px;'>— {rev:,} von {tot:,} Zellen ({pct:.1f}% • Natürliche Küstenlinie)</span>"
+        elif mode == "box":
+            badge = "<span style='background-color: #383015; color: #F1C40F; border: 1px solid #F1C40F; padding: 2px 7px; border-radius: 3px; font-weight: bold;'>✓ VOLL-RASTER (64×64 BOX)</span>"
+            txt = f"{badge} <span style='color: #8C9BB0; font-size: 11px;'>— {rev:,} von {tot:,} Zellen ({pct:.1f}% • Alle 512 Bytes 0xFF)</span>"
+        elif mode == "reset":
+            badge = "<span style='background-color: #381A1D; color: #E74C3C; border: 1px solid #E74C3C; padding: 2px 7px; border-radius: 3px; font-weight: bold;'>🌫 NEBEL AKTIV (0% RESET)</span>"
+            txt = f"{badge} <span style='color: #8C9BB0; font-size: 11px;'>— 0 von {tot:,} Zellen erkundet (0.0% • Verdeckt)</span>"
+        else:
+            badge = "<span style='background-color: #182C3D; color: #3CB5E5; border: 1px solid #3CB5E5; padding: 2px 7px; border-radius: 3px; font-weight: bold;'>🗺 TEILWEISE ERKUNDET</span>"
+            txt = f"{badge} <span style='color: #8C9BB0; font-size: 11px;'>— {rev:,} von {tot:,} Zellen ({pct:.1f}%)</span>"
+
+        self.lbl_fog_status.setText(f"Status: {txt}")
+
+        # Dynamic color feedback on buttons
+        # 1. Island Button
+        if getattr(self, "btn_reveal_island", None) is not None:
+            if mode == "island":
+                self.btn_reveal_island.setStyleSheet("""
+                    QPushButton {
+                        background-color: #1A3828;
+                        color: #2ECC71;
+                        border: 2px solid #2ECC71;
+                        border-radius: 4px;
+                        padding: 7px 12px;
+                        font-weight: bold;
+                        font-size: 11px;
+                    }
+                    QPushButton:hover {
+                        background-color: #244C36;
+                        color: #40E386;
+                    }
+                """)
+            else:
+                self.btn_reveal_island.setStyleSheet("""
+                    QPushButton {
+                        background-color: #1A212D;
+                        color: #8F9CAE;
+                        border: 1px solid #313D50;
+                        border-radius: 4px;
+                        padding: 7px 12px;
+                        font-size: 11px;
+                    }
+                    QPushButton:hover {
+                        background-color: #252E3D;
+                        color: #2ECC71;
+                        border-color: #2ECC71;
+                    }
+                """)
+
+        # 2. Block (64x64) Button
+        if getattr(self, "btn_reveal_box", None) is not None:
+            if mode in ("box", "block"):
+                self.btn_reveal_box.setStyleSheet("""
+                    QPushButton {
+                        background-color: #383015;
+                        color: #F1C40F;
+                        border: 2px solid #F1C40F;
+                        border-radius: 4px;
+                        padding: 7px 12px;
+                        font-weight: bold;
+                        font-size: 11px;
+                    }
+                    QPushButton:hover {
+                        background-color: #4B411C;
+                        color: #F7DC6F;
+                    }
+                """)
+            else:
+                self.btn_reveal_box.setStyleSheet("""
+                    QPushButton {
+                        background-color: #1A212D;
+                        color: #8F9CAE;
+                        border: 1px solid #313D50;
+                        border-radius: 4px;
+                        padding: 7px 12px;
+                        font-size: 11px;
+                    }
+                    QPushButton:hover {
+                        background-color: #252E3D;
+                        color: #F1C40F;
+                        border-color: #F1C40F;
+                    }
+                """)
+
+        # 3. Reset Button
+        if getattr(self, "btn_reset_fog", None) is not None:
+            if mode == "reset":
+                self.btn_reset_fog.setStyleSheet("""
+                    QPushButton {
+                        background-color: #381A1D;
+                        color: #E74C3C;
+                        border: 2px solid #E74C3C;
+                        border-radius: 4px;
+                        padding: 7px 12px;
+                        font-weight: bold;
+                        font-size: 11px;
+                    }
+                    QPushButton:hover {
+                        background-color: #4D2327;
+                        color: #FF6B6B;
+                    }
+                """)
+            else:
+                self.btn_reset_fog.setStyleSheet("""
+                    QPushButton {
+                        background-color: #1A212D;
+                        color: #8F9CAE;
+                        border: 1px solid #313D50;
+                        border-radius: 4px;
+                        padding: 7px 12px;
+                        font-size: 11px;
+                    }
+                    QPushButton:hover {
+                        background-color: #252E3D;
+                        color: #E74C3C;
+                        border-color: #E74C3C;
+                    }
+                """)
+

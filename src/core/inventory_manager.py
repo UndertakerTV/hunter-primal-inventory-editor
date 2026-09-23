@@ -6,7 +6,14 @@ import json
 from pathlib import Path
 import shutil
 from typing import Any, Dict, List, Optional
-from ..config import CLOTHING_SETS, PRESETS_FILE_PATH
+from ..config import (
+    CLOTHING_SETS,
+    FULLY_UNLOCKED_WORLD_MAP,
+    FULLY_UNLOCKED_WORLD_MAP_64X64,
+    PERFECT_ISLAND_WORLD_MAP,
+    PRESETS_FILE_PATH,
+    RESET_WORLD_MAP
+)
 from .item import InventoryItem
 from .item_database import ItemDatabase
 
@@ -283,6 +290,124 @@ class InventoryManager:
                 closest = camp
 
         return closest
+
+    @property
+    def world_map(self) -> str:
+        """Raw base64-encoded, zlib-compressed Fog-of-War bitmask string."""
+        return str(self.raw_data.get("world_map", ""))
+
+    @world_map.setter
+    def world_map(self, value: str):
+        self.raw_data["world_map"] = str(value)
+        self._is_modified = True
+
+    def reveal_island_map(self):
+        """Set the Fog-of-War bitmask to organic island 100% (natural coastlines, 0 holes)."""
+        self.world_map = PERFECT_ISLAND_WORLD_MAP
+
+    def reveal_box_map(self):
+        """Set the Fog-of-War bitmask to full 64x64 grid (all 4096 cells / 0xFF)."""
+        self.world_map = FULLY_UNLOCKED_WORLD_MAP_64X64
+
+    def reveal_entire_map(self):
+        """Set the Fog-of-War bitmask to 100% revealed (defaults to organic island)."""
+        self.reveal_island_map()
+
+    def reset_map_fog(self):
+        """Reset the Fog-of-War bitmask to 0% (all 4096 cells covered by fog)."""
+        self.world_map = RESET_WORLD_MAP
+
+    def set_fog_mode(self, mode: str):
+        """Set fog of war mode: 'island', 'box', or 'reset'."""
+        if mode == "island":
+            self.reveal_island_map()
+        elif mode in ("box", "block"):
+            self.reveal_box_map()
+        elif mode == "reset":
+            self.reset_map_fog()
+
+    def get_active_fog_mode(self) -> str:
+        """
+        Determine current fog mode:
+          - 'island': PERFECT_ISLAND_WORLD_MAP (organic island 100%)
+          - 'box': FULLY_UNLOCKED_WORLD_MAP_64X64 (rectangular 64x64 box)
+          - 'reset': RESET_WORLD_MAP or 0 revealed cells
+          - 'custom': partially explored or other mask
+        """
+        wm = self.world_map
+        if not wm:
+            return "reset"
+        if wm == PERFECT_ISLAND_WORLD_MAP:
+            return "island"
+        if wm == FULLY_UNLOCKED_WORLD_MAP_64X64:
+            return "box"
+        if wm == RESET_WORLD_MAP:
+            return "reset"
+        stats = self.get_map_revealed_stats()
+        if stats.get("revealed_cells", 0) == 0:
+            return "reset"
+        return "custom"
+
+    def get_map_revealed_stats(self) -> Dict[str, Any]:
+        """
+        Calculate Fog-of-War exploration statistics from the current world_map.
+        Returns dict with:
+          - 'revealed_cells': int
+          - 'total_cells': int (4096)
+          - 'percentage': float (0.0 to 100.0)
+          - 'is_fully_unlocked': bool
+          - 'is_empty': bool
+          - 'mode': str ('island', 'box', 'reset', or 'custom')
+          - 'active_mode': str
+        """
+        wm = self.raw_data.get("world_map")
+        if not wm:
+            return {
+                "revealed_cells": 0,
+                "total_cells": 4096,
+                "percentage": 0.0,
+                "is_fully_unlocked": False,
+                "is_empty": True,
+                "mode": "reset",
+                "active_mode": "reset",
+            }
+        try:
+            import base64
+            import zlib
+            decomp = zlib.decompress(base64.b64decode(wm))
+            revealed = sum(bin(b).count("1") for b in decomp)
+            total = len(decomp) * 8
+            pct = (revealed / total * 100.0) if total > 0 else 0.0
+            
+            # Determine mode
+            if wm == PERFECT_ISLAND_WORLD_MAP:
+                mode = "island"
+            elif wm == FULLY_UNLOCKED_WORLD_MAP_64X64:
+                mode = "box"
+            elif wm == RESET_WORLD_MAP or revealed == 0:
+                mode = "reset"
+            else:
+                mode = "custom"
+
+            return {
+                "revealed_cells": revealed,
+                "total_cells": total,
+                "percentage": pct,
+                "is_fully_unlocked": (revealed >= total and total > 0) or mode in ("island", "box"),
+                "is_empty": revealed == 0,
+                "mode": mode,
+                "active_mode": mode,
+            }
+        except Exception:
+            return {
+                "revealed_cells": 0,
+                "total_cells": 4096,
+                "percentage": 0.0,
+                "is_fully_unlocked": False,
+                "is_empty": False,
+                "mode": "custom",
+                "active_mode": "custom",
+            }
 
     def load_file(self, filepath: str | Path) -> bool:
         """Load and parse a savegame file."""

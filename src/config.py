@@ -151,3 +151,18 @@ def find_steam_savegame() -> Path | None:
     if matches:
         return matches[0]
     return None
+
+# Fog of War ("world_map") presets:
+# 1. 100% Organisch aufgedeckte Insel (512 Bytes, kalibriert nach 'alle Items und Ganze Karte.txt', alle Lücken gefüllt, inkl. Rand-Lager):
+PERFECT_ISLAND_WORLD_MAP = "eJxl0TsOwjAMAFBHHbIgMrAgMfgoPQpHSRAH4SgNO3eAA4DUESSI8Y+qgJeX1LHjqAD1gCAxkkqkFraPvGi8SDOfdkDy1ANUMbsU3M7yk0H7yl77UHSTOwTtKwd0z51NtHrCixlHs7u7BiU3G0Nurp1P2eo79DnX33P9W+bvYq3+Y3STiz4+wrXZ+KdqltG+lwdzZG/SfglF8rsMFblg75JoF9bzjzRz4IHay3+UC8HlF2zVJvNy3Cc3KixWMMUbLsdB2g=="
+
+# 2. Maximaler 512-Byte-Rechteck-Puffer (alle 4096 Zellen 0xFF):
+FULLY_UNLOCKED_WORLD_MAP_64X64 = "eJz7/38UjGQAAB7x/hA="
+
+# 3. Experimentelle Multi-Raster Puffer (werden von der Vanilla-Engine als ungültig abgewiesen):
+FULLY_UNLOCKED_WORLD_MAP_128X128 = "eJz7/38UjIJRMApGwSgYBSMNAADia/hq"
+FULLY_UNLOCKED_WORLD_MAP_256X256 = "eJztwQENAAAAwqD+qW8ON6AAAAAAAAAAgHcD9KPh0g=="
+
+FULLY_UNLOCKED_WORLD_MAP = PERFECT_ISLAND_WORLD_MAP
+RESET_WORLD_MAP = "eNpjYBgFIxkAAAIAAAE="
+

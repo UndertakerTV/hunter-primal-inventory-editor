@@ -584,7 +584,7 @@
     "compatible_weapons": [
       9
     ],
-    "icon": "assets/items/255.jpg"
+    "icon": "assets/icons/item_255.png"
   },
   "118": {
     "id": 118,
@@ -602,7 +602,7 @@
     "compatible_weapons": [
       9
     ],
-    "icon": "assets/icons/item_118.png"
+    "icon": "assets/items/118.jpg"
   },
   "130": {
     "id": 130,

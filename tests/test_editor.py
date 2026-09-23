@@ -6,6 +6,9 @@ import json
 import os
 import sys
 
+# Force Qt offscreen platform for headless execution without blocking
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+
 # Add project root to sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -32,6 +35,32 @@ def test_databases():
         assert slot_info is not None, f"Slot {slot_id} missing"
         assert slot_info["category"] == cat, f"Slot {slot_id} category mismatch"
         print(f"[OK] Slot {slot_id}: {slot_info['name_de']} (Category: {slot_info['category']}, Rect: {slot_info['rect']})")
+
+    # Verify weapon ID correction (9: 12-GA Crowdflinte, 384: Massaker-Schrotflinte)
+    item_9 = db.get_item_info(9)
+    assert item_9 is not None, "Item 9 missing"
+    assert item_9["name_de"] == "12-GA Crowdflinte", f"Expected 12-GA Crowdflinte, got {item_9['name_de']}"
+    assert "Crowd" in item_9["name"], f"Expected Crowd in name, got {item_9['name']}"
+    assert 255 in item_9["scope_ids"] and 118 in item_9["scope_ids"]
+
+    item_384 = db.get_item_info(384)
+    assert item_384 is not None, "Item 384 missing"
+    assert item_384["name_de"] == "Massaker-Schrotflinte", f"Expected Massaker-Schrotflinte, got {item_384['name_de']}"
+    assert "Riot" in item_384["name"] or "Massacre" in item_384["name"], f"Expected Riot/Massacre in name, got {item_384['name']}"
+    assert item_384["scope_ids"] == [], f"Item 384 should not have scopes, got {item_384['scope_ids']}"
+
+    # Verify icon paths
+    img_9 = db.get_item_image_path(9)
+    img_384 = db.get_item_image_path(384)
+    assert img_9 is not None and "item_9.png" in img_9.name
+    assert img_384 is not None and "item_384.png" in img_384.name
+
+    # Verify scope compatibility
+    scope_255 = db.get_item_info(255)
+    assert 9 in scope_255.get("compatible_weapons", [])
+    scope_118 = db.get_item_info(118)
+    assert 9 in scope_118.get("compatible_weapons", [])
+    print("[OK] Weapon ID 9 and 384 correction verified successfully!")
 
 def test_inventory_manager():
     im = InventoryManager()
@@ -379,7 +408,14 @@ def test_ui_redundancy_cleanup():
 
     # 5. Verify '+ Neues Item' button and menu action are completely removed (superseded by Catalog)
     assert not hasattr(scene, "btn_add_item_rect"), "btn_add_item_rect should be removed from canvas"
-    actions_text = [a.text() for a in window.findChildren(QAction)]
+    actions_text = []
+    for a in window.findChildren(QAction):
+        try:
+            t = a.text()
+            if t:
+                actions_text.append(t)
+        except Exception:
+            pass
     assert not any("Neues Item" in t for t in actions_text), "Neues Item action should be removed from menus"
 
     print("[OK] UI redundancy cleanup verified: top tabs, filter bar, Ansicht menu removed; canvas controls verified!")
@@ -1380,6 +1416,167 @@ def test_player_and_world_settings_feature():
 
     print("[OK] Player & World Settings View (Spieler & Welt) verified successfully!")
 
+def test_fog_of_war_feature():
+    from src.config import (
+        FULLY_UNLOCKED_WORLD_MAP,
+        FULLY_UNLOCKED_WORLD_MAP_64X64,
+        FULLY_UNLOCKED_WORLD_MAP_128X128,
+        FULLY_UNLOCKED_WORLD_MAP_256X256,
+        PERFECT_ISLAND_WORLD_MAP,
+        RESET_WORLD_MAP
+    )
+    import base64
+    import zlib
+    from PyQt6.QtWidgets import QApplication
+    from src.ui.main_window import MainWindow
+
+    # 1. Test config constants
+    for const_str, expected_len in [
+        (FULLY_UNLOCKED_WORLD_MAP_64X64, 512),
+        (FULLY_UNLOCKED_WORLD_MAP_128X128, 2048),
+        (FULLY_UNLOCKED_WORLD_MAP_256X256, 8192),
+    ]:
+        decomp = zlib.decompress(base64.b64decode(const_str))
+        assert len(decomp) == expected_len, f"Expected {expected_len} bytes, got {len(decomp)}"
+        assert all(b == 255 for b in decomp), "All bytes must be 0xFF"
+
+    decomp_reset = zlib.decompress(base64.b64decode(RESET_WORLD_MAP))
+    assert len(decomp_reset) == 512, f"Expected 512 bytes, got {len(decomp_reset)}"
+    assert all(b == 0 for b in decomp_reset), "All bytes in RESET_WORLD_MAP must be 0x00"
+
+    # 2. Test InventoryManager Fog of War methods
+    im = InventoryManager()
+    initial_stats = im.get_map_revealed_stats()
+    assert initial_stats["revealed_cells"] == 0
+    assert initial_stats["is_empty"] is True
+    assert im.get_active_fog_mode() == "reset"
+
+    # Reveal island map (organic 100%)
+    im.reveal_island_map()
+    assert im.is_modified is True
+    assert im.world_map == PERFECT_ISLAND_WORLD_MAP
+    assert im.get_active_fog_mode() == "island"
+    stats_isl = im.get_map_revealed_stats()
+    assert stats_isl["percentage"] > 60.0
+    assert stats_isl["revealed_cells"] == 2615
+    assert stats_isl["mode"] == "island"
+
+    # Reveal box map (full 64x64 / 0xFF)
+    im.reveal_box_map()
+    assert im.world_map == FULLY_UNLOCKED_WORLD_MAP_64X64
+    assert im.get_active_fog_mode() == "box"
+    stats_box = im.get_map_revealed_stats()
+    assert stats_box["percentage"] == 100.0
+    assert stats_box["revealed_cells"] == 4096
+    assert stats_box["mode"] == "box"
+
+    # Reset map fog
+    im.reset_map_fog()
+    assert im.world_map == RESET_WORLD_MAP
+    assert im.get_active_fog_mode() == "reset"
+    stats_reset = im.get_map_revealed_stats()
+    assert stats_reset["revealed_cells"] == 0
+    assert stats_reset["total_cells"] == 4096
+    assert stats_reset["percentage"] == 0.0
+    assert stats_reset["is_fully_unlocked"] is False
+    assert stats_reset["is_empty"] is True
+    assert stats_reset["mode"] == "reset"
+
+    # 3. Test UI integration in PlayerWorldSettingsView and MapView
+    app = QApplication.instance() or QApplication(sys.argv)
+    win = MainWindow()
+    win.show()
+    app.processEvents()
+
+    pw_view = win.player_world_view
+    map_view = win.map_view
+
+    # Verify buttons in PlayerWorldSettingsView
+    assert hasattr(pw_view, "btn_reveal_island")
+    assert hasattr(pw_view, "btn_reveal_box")
+    assert hasattr(pw_view, "btn_reset_fog")
+    assert hasattr(pw_view, "lbl_fog_status")
+
+    # Test island button in PlayerWorldSettingsView
+    pw_view.btn_reveal_island.click()
+    app.processEvents()
+    assert win.inventory_manager.get_active_fog_mode() == "island"
+    assert "INSEL VOLLSTÄNDIG AUFGEDECKT" in pw_view.lbl_fog_status.text()
+    assert "#2ECC71" in pw_view.btn_reveal_island.styleSheet()
+
+    # Test box button in PlayerWorldSettingsView
+    pw_view.btn_reveal_box.click()
+    app.processEvents()
+    assert win.inventory_manager.get_active_fog_mode() == "box"
+    assert "VOLL-RASTER (64×64 BOX)" in pw_view.lbl_fog_status.text()
+    assert "#F1C40F" in pw_view.btn_reveal_box.styleSheet()
+
+    # Test reset button in PlayerWorldSettingsView
+    pw_view.btn_reset_fog.click()
+    app.processEvents()
+    assert win.inventory_manager.get_active_fog_mode() == "reset"
+    assert "0.0%" in pw_view.lbl_fog_status.text()
+    assert "#E74C3C" in pw_view.btn_reset_fog.styleSheet()
+
+    # Verify buttons and overlay item in MapView
+    assert hasattr(map_view, "btn_fog_island")
+    assert hasattr(map_view, "btn_fog_box")
+    assert hasattr(map_view, "btn_fog_reset")
+    assert hasattr(map_view, "btn_fog_toggle")
+    assert map_view.scene.fog_overlay_item is not None
+    assert map_view.scene.fog_outline_item is not None
+
+    # Test island button in MapView
+    map_view.btn_fog_island.click()
+    app.processEvents()
+    assert win.inventory_manager.get_active_fog_mode() == "island"
+    assert map_view.scene.fog_overlay_item.mode == "island"
+    assert "#2ECC71" in map_view.btn_fog_island.styleSheet()
+
+    # Test box button in MapView
+    map_view.btn_fog_box.click()
+    app.processEvents()
+    assert win.inventory_manager.get_active_fog_mode() == "box"
+    assert map_view.scene.fog_overlay_item.mode in ("box", "block")
+    assert "#F1C40F" in map_view.btn_fog_box.styleSheet()
+
+    # Test reset button in MapView
+    map_view.btn_fog_reset.click()
+    app.processEvents()
+    assert win.inventory_manager.get_active_fog_mode() == "reset"
+    assert map_view.scene.fog_overlay_item.mode == "reset"
+    assert "#E74C3C" in map_view.btn_fog_reset.styleSheet()
+
+    # Test local view toggle button (does NOT change savegame fog mode!)
+    assert map_view.fog_visible is True
+    assert map_view.scene.fog_overlay_item.overlay_visible is True
+    assert map_view.btn_fog_toggle.text() == "[ 👁️ Nebel anzeigen ]"
+    assert "#1E3A5F" in map_view.btn_fog_toggle.styleSheet()  # Glowing blue
+
+    map_view.btn_fog_toggle.click()
+    app.processEvents()
+    assert map_view.fog_visible is False
+    assert map_view.scene.fog_overlay_item.overlay_visible is False
+    assert map_view.btn_fog_toggle.text() == "[ 👁️ Nebel anzeigen ]"  # Text stays fixed!
+    assert "#1D232F" in map_view.btn_fog_toggle.styleSheet()  # Dark tactic button
+    assert win.inventory_manager.get_active_fog_mode() == "reset"  # Unchanged!
+
+    map_view.btn_fog_toggle.click()
+    app.processEvents()
+    assert map_view.fog_visible is True
+    assert map_view.scene.fog_overlay_item.overlay_visible is True
+    assert map_view.btn_fog_toggle.text() == "[ 👁️ Nebel anzeigen ]"  # Text stays fixed!
+    assert "#1E3A5F" in map_view.btn_fog_toggle.styleSheet()  # Glowing blue again!
+
+    # Verify that PERFECT_ISLAND_WORLD_MAP decompresses to exactly 512 bytes
+    island_decomp = zlib.decompress(base64.b64decode(PERFECT_ISLAND_WORLD_MAP))
+    assert len(island_decomp) == 512, f"Expected 512 bytes, got {len(island_decomp)}"
+
+    win.close()
+    app.processEvents()
+
+    print("[OK] Fog of War (Calibrated 512-byte Island Mask, Atmospheric Overlays & Dynamic Color Feedback) verified successfully!")
+
 if __name__ == "__main__":
     test_databases()
     test_inventory_manager()
@@ -1397,5 +1594,7 @@ if __name__ == "__main__":
     test_character_selection_feature()
     test_map_and_spawn_point_feature()
     test_player_and_world_settings_feature()
+    test_fog_of_war_feature()
     print("\nALL TESTS PASSED SUCCESSFULLY!")
+
 

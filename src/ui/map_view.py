@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
     QGraphicsDropShadowEffect, QToolTip
 )
 
-from ..config import MAP_IMAGE_PATH, CAMPS_DB_PATH, MAP_ICONS_DIR
+from ..config import MAP_IMAGE_PATH, CAMPS_DB_PATH, MAP_ICONS_DIR, MAP_DIR
 
 
 CATEGORY_COLORS = {
@@ -270,6 +270,87 @@ class PlayerMarkerItem(QGraphicsItem):
             )
 
 
+class FogOverlayItem(QGraphicsItem):
+    """
+    Renders authentic in-game Fog-of-War directly on the world map.
+    Uses high-resolution soft-blurred atmospheric overlays matching the Avalanche engine:
+      - 'island': Darkened ocean (#0B0E14, 88% opacity) with natural coastline falloff & ambient mist.
+                  Reveals 100% of the island landmass, southern peninsula, SW islet, SE volcano, and all camps.
+      - 'reset': Dense atmospheric fog covering the entire map (0% revealed).
+    """
+    MAP_BOUNDS = QRectF(0.0, 0.0, 4096.0, 4096.0)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setZValue(6)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.mode: str = "island"
+        self.overlay_visible: bool = True
+
+        self._island_pixmap: Optional[QPixmap] = None
+        self._box_pixmap: Optional[QPixmap] = None
+        self._reset_pixmap: Optional[QPixmap] = None
+
+        island_file = MAP_DIR / "fog_island_overlay.png"
+        if island_file.exists():
+            self._island_pixmap = QPixmap(str(island_file))
+
+        box_file = MAP_DIR / "fog_box_overlay.png"
+        if box_file.exists():
+            self._box_pixmap = QPixmap(str(box_file))
+
+        reset_file = MAP_DIR / "fog_reset_overlay.png"
+        if reset_file.exists():
+            self._reset_pixmap = QPixmap(str(reset_file))
+
+    def boundingRect(self) -> QRectF:
+        return self.MAP_BOUNDS
+
+    def set_mode(self, mode: str):
+        if self.mode != mode:
+            self.mode = mode
+            self.update()
+
+    def set_overlay_visible(self, visible: bool):
+        if self.overlay_visible != visible:
+            self.overlay_visible = visible
+            self.update()
+
+    # Aliases for backward compatibility
+    set_outline_visible = set_overlay_visible
+
+    @property
+    def outline_visible(self) -> bool:
+        return self.overlay_visible
+
+    @outline_visible.setter
+    def outline_visible(self, val: bool):
+        self.set_overlay_visible(val)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        if not self.overlay_visible:
+            return
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+        if self.mode == "island":
+            if self._island_pixmap and not self._island_pixmap.isNull():
+                painter.drawPixmap(0, 0, self._island_pixmap)
+        elif self.mode in ("box", "block"):
+            if self._box_pixmap and not self._box_pixmap.isNull():
+                painter.drawPixmap(0, 0, self._box_pixmap)
+        elif self.mode == "reset":
+            if self._reset_pixmap and not self._reset_pixmap.isNull():
+                painter.drawPixmap(0, 0, self._reset_pixmap)
+
+        painter.restore()
+
+
+# Backward compatibility alias
+FogOutlineItem = FogOverlayItem
+
+
 class MapScene(QGraphicsScene):
     """Graphics scene holding the stitched world map and interactive markers."""
 
@@ -280,6 +361,11 @@ class MapScene(QGraphicsScene):
         self.setBackgroundBrush(QBrush(QColor("#0D1117")))
 
         self.map_pixmap_item: Optional[QGraphicsPixmapItem] = None
+        self.fog_overlay_item: FogOverlayItem = FogOverlayItem()
+        self.fog_outline_item: FogOverlayItem = self.fog_overlay_item  # Alias
+        self.addItem(self.fog_overlay_item)
+        self.camp_markers: Dict[str, CampMarkerItem] = {}
+        self.player_marker: Optional[PlayerMarkerItem] = None
         self.camp_markers: Dict[str, CampMarkerItem] = {}
         self.player_marker: Optional[PlayerMarkerItem] = None
 
@@ -332,6 +418,9 @@ class MapView(QWidget):
     """
     camp_selected = pyqtSignal(dict)      # Preview / selection
     spawn_committed = pyqtSignal(dict)    # Active user confirmation via button
+    fog_mode_selected = pyqtSignal(str)   # Mode changed: "island", "box", "reset"
+    reveal_map_requested = pyqtSignal()   # User requested 100% full map reveal
+    reset_fog_requested = pyqtSignal()    # User requested fog reset
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -339,6 +428,9 @@ class MapView(QWidget):
         self.camps: List[Dict[str, Any]] = []
         self.selected_camp: Optional[Dict[str, Any]] = None
         self._current_zoom: float = 1.0
+        self.current_fog_mode: str = "island"
+        self.fog_visible: bool = True
+        self.outline_visible: bool = True  # Backward compatibility alias
 
         self._init_ui()
         self._load_camps_data()
@@ -468,6 +560,54 @@ class MapView(QWidget):
         btn_100.setToolTip("Originalgröße (100%)")
         btn_100.clicked.connect(self.reset_zoom)
         cp_layout.addWidget(btn_100)
+
+        # Separator 1: Between Navigation and Group A (Lokale Ansicht)
+        sep1 = QFrame()
+        sep1.setFrameShape(QFrame.Shape.VLine)
+        sep1.setStyleSheet("color: #313D50; margin-left: 3px; margin-right: 3px;")
+        cp_layout.addWidget(sep1)
+
+        # Gruppe A: Lokale Ansicht (Verändert NICHT das Savegame)
+        lbl_view_hud = QLabel("Ansicht:")
+        lbl_view_hud.setStyleSheet("color: #8F9CAE; font-size: 11px; font-weight: bold; margin-right: 2px;")
+        cp_layout.addWidget(lbl_view_hud)
+
+        self.btn_fog_toggle = QPushButton("[ 👁️ Nebel anzeigen ]")
+        self.btn_fog_toggle.setToolTip("Schaltet die visuelle Nebel-Ebene in der Karte ein oder aus (verändert nicht das Savegame).")
+        self.btn_fog_toggle.clicked.connect(self.toggle_fog_visibility)
+        cp_layout.addWidget(self.btn_fog_toggle)
+
+        # Separator 2: Between Group A and Group B (Savegame-Aufdeckung)
+        sep2 = QFrame()
+        sep2.setFrameShape(QFrame.Shape.VLine)
+        sep2.setStyleSheet("color: #313D50; margin-left: 3px; margin-right: 3px;")
+        cp_layout.addWidget(sep2)
+
+        # Gruppe B: Savegame-Aufdeckung (Schreibt in raw_data["world_map"])
+        lbl_save_hud = QLabel("Savegame:")
+        lbl_save_hud.setStyleSheet("color: #8F9CAE; font-size: 11px; font-weight: bold; margin-right: 2px;")
+        cp_layout.addWidget(lbl_save_hud)
+
+        self.btn_fog_island = QPushButton("🏝️ Insel (Organisch)")
+        self.btn_fog_island.setToolTip("Deckt die Insel organisch entlang der Küstenlinie auf (Original-Ingame-Look).")
+        self.btn_fog_island.clicked.connect(self._on_fog_island_clicked)
+        cp_layout.addWidget(self.btn_fog_island)
+
+        self.btn_fog_box = QPushButton("⏹️ Block (64x64)")
+        self.btn_fog_box.setToolTip("Deckt das maximale 64x64-Zentrumsraster auf. Der äußere Ozean bleibt ingame technisch bedingt schwarz.")
+        self.btn_fog_box.clicked.connect(self._on_fog_box_clicked)
+        cp_layout.addWidget(self.btn_fog_box)
+
+        self.btn_fog_reset = QPushButton("🌫️ Reset")
+        self.btn_fog_reset.setToolTip("Setzt alle Bytes auf 0x00 (vollständiger Nebel).")
+        self.btn_fog_reset.clicked.connect(self._on_fog_reset_clicked)
+        cp_layout.addWidget(self.btn_fog_reset)
+
+        # Backward compatibility aliases
+        self.btn_fog_reveal = self.btn_fog_island
+        self.btn_fog_outline = None
+
+        self._update_fog_buttons_style("island")
 
         # Position controls in top-right corner
         self.controls_panel.adjustSize()
@@ -702,3 +842,193 @@ class MapView(QWidget):
         self.card_icon_lbl.clear()
         self._reset_spawn_button()
         self.btn_set_spawn.setEnabled(False)
+
+    def set_fog_visibility(self, visible: bool):
+        """Toggle local visibility of the dark fog layer without altering savegame data."""
+        self.fog_visible = visible
+        self.outline_visible = visible
+        if hasattr(self, "scene") and hasattr(self.scene, "fog_overlay_item") and self.scene.fog_overlay_item:
+            self.scene.fog_overlay_item.set_overlay_visible(visible)
+        self._update_fog_toggle_style()
+
+    def toggle_fog_visibility(self):
+        """Toggle fog visibility on/off."""
+        self.set_fog_visibility(not self.fog_visible)
+
+    def _update_fog_toggle_style(self):
+        """Update toggle button visual appearance (text remains fixed)."""
+        if not hasattr(self, "btn_fog_toggle") or not self.btn_fog_toggle:
+            return
+        self.btn_fog_toggle.setText("[ 👁️ Nebel anzeigen ]")
+        self.btn_fog_toggle.setToolTip("Schaltet die visuelle Nebel-Ebene in der Karte ein oder aus (verändert nicht das Savegame).")
+        if self.fog_visible:
+            # Active/Visible on map: Button glows blue
+            self.btn_fog_toggle.setStyleSheet("""
+                QPushButton {
+                    background-color: #1E3A5F;
+                    color: #FFFFFF;
+                    border: 1px solid #3498DB;
+                    border-radius: 4px;
+                    font-size: 11px;
+                    font-weight: bold;
+                    padding: 5px 10px;
+                }
+                QPushButton:hover {
+                    background-color: #2980B9;
+                    color: #FFFFFF;
+                    border-color: #5DADE2;
+                }
+            """)
+        else:
+            # Inactive/Hidden: Dark tactic button
+            self.btn_fog_toggle.setStyleSheet("""
+                QPushButton {
+                    background-color: #1D232F;
+                    color: #8F9CAE;
+                    border: 1px solid #313D50;
+                    border-radius: 4px;
+                    font-size: 11px;
+                    padding: 5px 10px;
+                }
+                QPushButton:hover {
+                    background-color: #263242;
+                    color: #C8D4E2;
+                    border-color: #4C5F7A;
+                }
+            """)
+
+    def _update_fog_buttons_style(self, active_mode: str):
+        """Update color feedback on Fog-of-War buttons depending on the active mode."""
+        self._update_fog_toggle_style()
+
+        # 1. Island Button: Neon emerald styling when active
+        if hasattr(self, "btn_fog_island") and self.btn_fog_island:
+            if active_mode == "island":
+                self.btn_fog_island.setStyleSheet("""
+                    QPushButton {
+                        background-color: #1A3828;
+                        color: #2ECC71;
+                        border: 2px solid #2ECC71;
+                        border-radius: 4px;
+                        font-size: 11px;
+                        font-weight: bold;
+                        padding: 5px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #244C36;
+                        color: #40E386;
+                    }
+                """)
+            else:
+                self.btn_fog_island.setStyleSheet("""
+                    QPushButton {
+                        background-color: #1D232F;
+                        color: #8F9CAE;
+                        border: 1px solid #313D50;
+                        border-radius: 4px;
+                        font-size: 11px;
+                        padding: 5px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #263242;
+                        color: #2ECC71;
+                        border-color: #2ECC71;
+                    }
+                """)
+
+        # 2. Block (64x64) Button: Amber / Gold styling when active
+        if hasattr(self, "btn_fog_box") and self.btn_fog_box:
+            if active_mode in ("box", "block"):
+                self.btn_fog_box.setStyleSheet("""
+                    QPushButton {
+                        background-color: #383015;
+                        color: #F1C40F;
+                        border: 2px solid #F1C40F;
+                        border-radius: 4px;
+                        font-size: 11px;
+                        font-weight: bold;
+                        padding: 5px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #4B411C;
+                        color: #F7DC6F;
+                    }
+                """)
+            else:
+                self.btn_fog_box.setStyleSheet("""
+                    QPushButton {
+                        background-color: #1D232F;
+                        color: #8F9CAE;
+                        border: 1px solid #313D50;
+                        border-radius: 4px;
+                        font-size: 11px;
+                        padding: 5px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #263242;
+                        color: #F1C40F;
+                        border-color: #F1C40F;
+                    }
+                """)
+
+        # 3. Reset Button: Crimson styling when active
+        if hasattr(self, "btn_fog_reset") and self.btn_fog_reset:
+            if active_mode == "reset":
+                self.btn_fog_reset.setStyleSheet("""
+                    QPushButton {
+                        background-color: #381A1D;
+                        color: #E74C3C;
+                        border: 2px solid #E74C3C;
+                        border-radius: 4px;
+                        font-size: 11px;
+                        font-weight: bold;
+                        padding: 5px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #4D2327;
+                        color: #FF6B6B;
+                    }
+                """)
+            else:
+                self.btn_fog_reset.setStyleSheet("""
+                    QPushButton {
+                        background-color: #1D232F;
+                        color: #8F9CAE;
+                        border: 1px solid #313D50;
+                        border-radius: 4px;
+                        font-size: 11px;
+                        padding: 5px 10px;
+                    }
+                    QPushButton:hover {
+                        background-color: #263242;
+                        color: #E74C3C;
+                        border-color: #E74C3C;
+                    }
+                """)
+
+    def set_fog_mode(self, mode: str):
+        """Set the active fog mode ('island', 'box', 'reset', or 'custom') and update visuals."""
+        self.current_fog_mode = mode
+        if hasattr(self, "scene") and hasattr(self.scene, "fog_overlay_item") and self.scene.fog_overlay_item:
+            self.scene.fog_overlay_item.set_mode(mode)
+        self._update_fog_buttons_style(mode)
+
+    def _on_fog_island_clicked(self):
+        self.set_fog_mode("island")
+        self.fog_mode_selected.emit("island")
+        self.reveal_map_requested.emit()
+
+    def _on_fog_box_clicked(self):
+        self.set_fog_mode("box")
+        self.fog_mode_selected.emit("box")
+
+    def _on_fog_reset_clicked(self):
+        self.set_fog_mode("reset")
+        self.fog_mode_selected.emit("reset")
+        self.reset_fog_requested.emit()
+
+    def _on_outline_toggled(self, checked: bool):
+        self.set_fog_visibility(checked)
+
+    def set_outline_visible(self, visible: bool):
+        self.set_fog_visibility(visible)

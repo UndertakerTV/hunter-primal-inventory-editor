@@ -17,6 +17,7 @@ Ein professioneller, nativer GUI-Editor für *theHunter: Primal* (`tHPsave.sav` 
   - [1-Klick-Outfits & Kleidungssets](#1-klick-outfits--kleidungssets)
   - [Echtzeit Item-Katalog (F2)](#echtzeit-item-katalog-f2)
   - [Preset-System (Loadout-Manager)](#preset-system-loadout-manager)
+  - [Nebel des Krieges (Fog of War) & Savegame-Aufdeckung](#nebel-des-krieges-fog-of-war--savegame-aufdeckung)
 - [Detaillierte Slot-Erklärung (mit Referenzbildern)](#detaillierte-slot-erklärung-mit-referenzbildern)
   - [Ausrüstung & Rucksack (Slots 1–12)](#ausrüstung--rucksack-slots-112)
   - [Kleidung & Körperzonen (Slots 18–24)](#kleidung--körperzonen-slots-1824)
@@ -31,7 +32,7 @@ Ein professioneller, nativer GUI-Editor für *theHunter: Primal* (`tHPsave.sav` 
 - **Aufgeräumte 4-Seiten-Navigation**:
   - Großzügige, unkomprimierte Navigations-Tabs im oberen Header:
     `[ 🎒 Inventar ]` `[ 👤 Charakter ]` `[ 🗺 Karte & Spawnpunkte ]` `[ ⚙️ Spieler & Welt ]`
-  - Direkte Shortcuts `Ctrl+1` bis `Ctrl+4` für blitzschnellen Wechsel.
+  - Direkte Shortcuts `Strg+1` bis `Strg+4` für blitzschnellen Wechsel.
   - Rechtsbündige Schnell-Aktionen: `[ ⚡ Presets ▾ ]` und `[ 🗑 Inventar leeren ]`.
 
 - **Umfassendes Spieler- & Welteinstellungen-Dashboard ("⚙️ Spieler & Welt")**:
@@ -43,9 +44,10 @@ Ein professioneller, nativer GUI-Editor für *theHunter: Primal* (`tHPsave.sav` 
 
 - **Interaktive Insel-Weltkarte & Spawnpunkt-Manager ("🗺 Karte & Spawnpunkte")**:
   - Gestochen scharfe, voll zoombare und verschiebbare 4096×4096 px Satellitenkarte von *Primal Eden*.
-  - Alle 25 offiziellen Lager und Außenposten mit authentischen Karten-Icons nach 5 Kategorien: *Crown*, *Forschung*, *Militär*, *Pionier* und *Tribal*.
+  - Alle 25 offiziellen Lager und Außenposten mit authentischen Karten-Icons nach **6 offiziellen Kategorien**: *Krone (Crown)*, *Forschung (Research)*, *Militär (Military)*, *Pionier (Pioneer)*, *Behelfsmäßig (Makeshift)* und *Tribal*.
   - 2-Stufen-Spawnauswahl: Klick zur Vorschau (rotes Fadenkreuz) und Commit-Button `[ 📍 Als Spawnpunkt festlegen ]` zur dauerhaften Übernahme ins Savegame.
   - Grüner Positionsmarker zeigt immer den aktuellen Spieler-Spawnpunkt im Spiel.
+  - **Nebel des Krieges (Fog of War) Steuerung**: 3 Savegame-Aufdeckmodi (*Insel*, *Block*, *Reset*) plus lokale App-Sicht-Umschaltung.
 
 - **Visuelle Charakterauswahl ("👤 Charakter")**:
   - Wähle deinen Überlebenden aus allen 4 Ingame-Charakteren (2 männliche, 2 weibliche Pioniere).
@@ -73,13 +75,16 @@ Wähle deinen Überlebenden mit einem Klick aus den 4 detaillierten Charakterkar
 ---
 
 ### 3. 🗺 Karte & Spawnpunkte
-Vollständig navigierbare 4K-Inselkarte zur Auswahl und Speicherung deines Spawnpunktes an einem der 25 Camps:
+Vollständig navigierbare 4K-Inselkarte zur Auswahl und Speicherung deines Spawnpunktes an einem der 25 Camps sowie Steuerung des Nebels des Krieges:
 ![Karte & Spawnpunkte](assets/images/screenshot_page_map.png)
+
+- **25 Camps in 6 Kategorien**: Alle Außenposten mit offiziellen Ingame-Icons (*Krone*, *Forschung*, *Militär*, *Pionier*, *Behelfsmäßig / Makeshift*, *Tribal*).
+- **Interaktiver Fog of War**: Schnellumschaltung zwischen den 3 verifizierten Savegame-Bitmask-Modi (*Insel*, *Block*, *Reset*) und visueller App-Vorschau.
 
 ---
 
 ### 4. ⚙️ Spieler- & Welteinstellungen
-Zentrales Dashboard für Währung, XP, Gesundheit, freigeschaltete Ausrüstung, Tageszeit, Wetter und Dinosaurier-Kills:
+Zentrales Dashboard für Währung, XP, Gesundheit, freigeschaltete Ausrüstung, Tageszeit, Wetter, Dinosaurier-Kills und Fog-of-War-Schnellzugriff:
 ![Spieler- & Welteinstellungen](assets/images/screenshot_page_player_world.png)
 
 ---
@@ -105,6 +110,22 @@ Die am rechten Fensterrand ausklappbare Schublade bietet direkten Zugriff auf al
 - Speichere komplette Ausrüstungs-Layouts mit einem Klick in `data/presets.json`.
 - Schneller Aufruf über `[ ⚡ Presets ▾ ]` im Header oder das Menü `Bearbeiten -> Presets`.
 - Beliebig viele eigene Profile (*"Sniper-Jagd"*, *"Bogen-Pirsch"*, *"Schwere Expedition"* etc.).
+
+### Nebel des Krieges (Fog of War) & Savegame-Aufdeckung
+Der Editor bietet eine vollständige Steuerung über das `world_map`-Bitmaskenfeld (512 Bytes komprimiert) des Savegames, mit sauberer Trennung zwischen lokaler GUI-Ansicht und Savegame-Modi:
+
+1. **Lokale App-Sicht (`[ 👁️ Nebel anzeigen ]`)**:
+   - Schaltet die visuelle Nebel-Ebene in der interaktiven Kartenansicht des Editors ein oder aus.
+   - Dient rein der visuellen Übersicht beim Planen von Routen und Spawnpunkten und verändert **nicht** das Savegame.
+
+2. **Die 3 Savegame-Aufdeckmodi (Bitmask-Optionen)**:
+   - **Insel (Organisch)** (`[ 🏝️ Insel (Organisch) ]`): Exakt kalibrierte 512-Byte-Bitmaske, die die gesamte Insel mit allen 25 Lagern und Küstenlinien organisch aufdeckt (2.615 Zellen / ~63,8% der Karte) – identisch zum Look nach vollständiger Ingame-Erkundung.
+   - **Block (64×64)** (`[ ⬛ Block (64×64) ]`): Schreibt alle 4.096 Rasterzellen als vollständig aufgedeckt (`0xFF`) in das 512-Byte-Array für maximale Aufdeckung inklusive der Randbereiche.
+   - **Reset** (`[ 🔄 Reset ]`): Setzt alle 512 Bytes auf `0x00` zurück (vollständiger Nebel des Krieges) für einen frischen Erkundungslauf.
+
+| Modus: Insel (Organisch) | Modus: Block (64×64) | Modus: Reset (Vollständiger Nebel) |
+|:---:|:---:|:---:|
+| ![Insel aufgedeckt](assets/images/screenshot_map_island.png) | ![Block aufgedeckt](assets/images/screenshot_map_box.png) | ![Nebel Reset](assets/images/screenshot_map_reset.png) |
 
 ---
 
@@ -152,14 +173,14 @@ In *theHunter: Primal* wird jedem Ausrüstungs- und Kleidungsplatz im Savegame e
 
 | Taste / Aktion | Bereich | Funktion |
 |---|---|---|
-| **Ctrl + 1** | Navigation | Zu **Inventar & Ausrüstung** wechseln |
-| **Ctrl + 2** | Navigation | Zu **Charakterauswahl** wechseln |
-| **Ctrl + 3** | Navigation | Zu **Karte & Spawnpunkte** wechseln |
-| **Ctrl + 4** | Navigation | Zu **Spieler- & Welteinstellungen** wechseln |
+| **Strg + 1** | Navigation | Zu **Inventar & Ausrüstung** wechseln |
+| **Strg + 2** | Navigation | Zu **Charakterauswahl** wechseln |
+| **Strg + 3** | Navigation | Zu **Karte & Spawnpunkte** wechseln |
+| **Strg + 4** | Navigation | Zu **Spieler- & Welteinstellungen** wechseln |
 | **Strg + O** | Datei | Savegame manuell über Dateidialog öffnen |
 | **Strg + Shift + O** | Datei | Savegame automatisch aus dem Steam-Pfad erkennen und laden |
 | **Strg + S** | Datei | Speichern (erstellt automatisch ein zeitgestempeltes Backup) |
-| **Ctrl + Shift + Del** | Bearbeiten | **Gesamtes Inventar leeren** (mit Sicherheitsabfrage) |
+| **Strg + Shift + Entf** | Bearbeiten | **Gesamtes Inventar leeren** (mit Sicherheitsabfrage) |
 | **F2** | Ansicht | **Item-Katalog Seitenleiste** ein- / ausblenden |
 | **F** | Canvas / Karte | Ansicht zentrieren & an Fenstergröße anpassen (*Fit to View*) |
 | **Mausrad** | Canvas / Karte | Stufenlos Hinein- / Herauszoomen |

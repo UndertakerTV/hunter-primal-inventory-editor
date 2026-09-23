@@ -27,7 +27,7 @@ def capture_all():
 
     out_dir = Path("assets/images")
     out_dir.mkdir(parents=True, exist_ok=True)
-    current_artifacts_dir = Path(r"C:\Users\timon\.gemini\antigravity\brain\660a41bf-fcc9-49d8-a8d9-03b4ee2a1176")
+    current_artifacts_dir = Path(r"C:\Users\timon\.gemini\antigravity\brain\5c2901ed-4163-4f7d-ab6a-9e1c2f036707")
 
     # 1. Page 1: Inventory - Equipment Tab
     win._switch_page("inventory")
@@ -113,7 +113,57 @@ def capture_all():
         pix_map.save(str(current_artifacts_dir / "screenshot_page_map.png"))
     print("Saved map committed screenshot.")
 
-    # 4. Page 4: Player & World Settings
+    # Step D: Map Fog Mode - Island Revealed (Organisch)
+    win.map_view.btn_fog_island.click()
+    win.map_view.fit_island_in_view()
+    app.processEvents()
+    time.sleep(0.1)
+    app.processEvents()
+    pix_island = win.grab()
+    pix_island.save(str(out_dir / "screenshot_map_island.png"))
+    if current_artifacts_dir.exists():
+        pix_island.save(str(current_artifacts_dir / "screenshot_map_island.png"))
+    print("Saved map island revealed screenshot.")
+
+    # Step E: Map Fog Mode - Block 64x64
+    win.map_view.btn_fog_box.click()
+    app.processEvents()
+    time.sleep(0.1)
+    app.processEvents()
+    pix_box = win.grab()
+    pix_box.save(str(out_dir / "screenshot_map_box.png"))
+    if current_artifacts_dir.exists():
+        pix_box.save(str(current_artifacts_dir / "screenshot_map_box.png"))
+    print("Saved map box revealed screenshot.")
+
+    # Step F: Map View Toggle - Fog Hidden (Freie 4K-Sicht)
+    win.map_view.btn_fog_toggle.click()
+    app.processEvents()
+    time.sleep(0.1)
+    app.processEvents()
+    pix_nofog = win.grab()
+    pix_nofog.save(str(out_dir / "screenshot_map_no_fog.png"))
+    if current_artifacts_dir.exists():
+        pix_nofog.save(str(current_artifacts_dir / "screenshot_map_no_fog.png"))
+    print("Saved map no fog (unobstructed) screenshot.")
+
+    # Re-enable fog visibility for next step
+    win.map_view.btn_fog_toggle.click()
+    app.processEvents()
+
+    # Step G: Map Fog Mode - Fog Reset
+    win.map_view.btn_fog_reset.click()
+    app.processEvents()
+    time.sleep(0.1)
+    app.processEvents()
+    pix_reset = win.grab()
+    pix_reset.save(str(out_dir / "screenshot_map_reset.png"))
+    if current_artifacts_dir.exists():
+        pix_reset.save(str(current_artifacts_dir / "screenshot_map_reset.png"))
+    print("Saved map fog reset screenshot.")
+
+    # 4. Page 4: Player & World Settings (Reset to Island mode first)
+    win.map_view.btn_fog_island.click()
     win._switch_page("player_world")
     app.processEvents()
     time.sleep(0.1)

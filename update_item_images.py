@@ -38,9 +38,9 @@ ARCHIVE_INDEX_TO_ITEM_ID: Dict[str, int] = {
     "pc2_arc-0000001154.png": 232,   # Wooden Bow
     "pc2_arc-0000001163.png": 345,   # .44 Disciplinary Handgun
     "pc2_arc-0000001164.png": 129,   # .308 Marksman Rifle
-    "pc2_arc-0000001169.png": 9,     # 12 GA Crowd Control Shotgun
+    "pc2_arc-0000001169.png": 384,   # 12 GA Riot Shotgun / Massaker-Schrotflinte (Green)
     "pc2_arc-0000001186.png": 85,    # Talon Hunting Bow
-    "pc2_arc-0000001191.png": 384,   # 12 GA Riot Shotgun
+    "pc2_arc-0000001191.png": 9,     # 12 GA Crowd Control Shotgun (Black)
 
     # Scopes (4)
     "pc2_arc-0000001124.png": 1004,  # .50 Spec-Ops Scope

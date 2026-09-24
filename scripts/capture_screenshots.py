@@ -12,13 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import Qt
+from src.config import DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH
 from src.ui.main_window import MainWindow
 
 def capture_all():
     app = QApplication.instance() or QApplication(sys.argv)
     
     win = MainWindow()
-    win.resize(1366, 850)
+    win.resize(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT)
     win.show()
     app.processEvents()
 
@@ -30,7 +31,7 @@ def capture_all():
 
     out_dir = Path("assets/images")
     out_dir.mkdir(parents=True, exist_ok=True)
-    current_artifacts_dir = Path(r"C:\Users\timon\.gemini\antigravity\brain\bb82a478-7197-4796-8b4e-2fc2be104b30")
+    current_artifacts_dir = Path(r"C:\Users\timon\.gemini\antigravity\brain\53ea3ae3-9324-46d8-9601-d8e86aedfaab")
 
     # 1. Page 1: Inventory - Equipment Tab
     win._switch_page("inventory")
@@ -46,16 +47,33 @@ def capture_all():
         pix_inv.save(str(current_artifacts_dir / "screenshot_equipment.png"))
     print("Saved inventory equipment screenshot.")
 
-    # 1b. Page 1: Inventory - Clothing Tab
+    # 1b. Page 1: Inventory - Clothing Tab (Male Silhouette)
+    win.inventory_manager.avatar = 1000000
+    win.scene.update_doll()
     win.scene.switch_tab("clothing")
     app.processEvents()
     time.sleep(0.1)
     app.processEvents()
-    pix_cloth = win.grab()
-    pix_cloth.save(str(out_dir / "screenshot_clothing.png"))
+    pix_cloth_male = win.grab()
+    pix_cloth_male.save(str(out_dir / "screenshot_clothing_male.png"))
     if current_artifacts_dir.exists():
-        pix_cloth.save(str(current_artifacts_dir / "screenshot_clothing.png"))
-    print("Saved clothing tab screenshot.")
+        pix_cloth_male.save(str(current_artifacts_dir / "screenshot_clothing_male.png"))
+    print("Saved clothing tab male screenshot.")
+
+    # 1c. Page 1: Inventory - Clothing Tab (Female Silhouette)
+    win.inventory_manager.avatar = 1000002
+    win.scene.update_doll()
+    win.scene.switch_tab("clothing")
+    app.processEvents()
+    time.sleep(0.1)
+    app.processEvents()
+    pix_cloth_female = win.grab()
+    pix_cloth_female.save(str(out_dir / "screenshot_clothing.png"))
+    pix_cloth_female.save(str(out_dir / "screenshot_clothing_female.png"))
+    if current_artifacts_dir.exists():
+        pix_cloth_female.save(str(current_artifacts_dir / "screenshot_clothing.png"))
+        pix_cloth_female.save(str(current_artifacts_dir / "screenshot_clothing_female.png"))
+    print("Saved clothing tab female screenshot.")
 
     # 1c. Page 1: Inventory - Catalog Drawer Open
     win.scene.switch_tab("equipment")

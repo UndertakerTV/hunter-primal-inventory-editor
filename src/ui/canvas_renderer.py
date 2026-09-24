@@ -96,7 +96,8 @@ def draw_equipment_panel(
     tab_btn_cloth: QRectF,
     btn_outfit_rect: QRectF,
     doll_pix: Optional[QPixmap],
-    active_clothing_set: Optional[str]
+    active_clothing_set: Optional[str],
+    gender: str = "female"
 ):
     """Draw upper equipment panel with tabs, mannequins, and indicator lines."""
     painter.setBrush(QBrush(QColor(21, 24, 30, 240)))
@@ -134,12 +135,20 @@ def draw_equipment_panel(
         line_pen = QPen(QColor(230, 235, 245, 115), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap)
         painter.setPen(line_pen)
 
-        painter.drawLine(623, 58, 645, 58)      # Slot 24 (Brille)
-        painter.drawLine(555, 155, 606, 141)    # Slot 18 (Oberteil)
-        painter.drawLine(585, 257, 630, 257)    # Slot 19 (Hose)
-        painter.drawLine(745, 63, 709, 53)      # Slot 21 (Hut)
-        painter.drawLine(739, 188, 784, 188)    # Slot 22 (Handschuhe)
-        painter.drawLine(754, 302, 769, 302)    # Slot 20 (Schuhe)
+        if gender == "male":
+            painter.drawLine(623, 58, 645, 58)      # Slot 24 (Brille)
+            painter.drawLine(555, 155, 606, 141)    # Slot 18 (Oberteil)
+            painter.drawLine(585, 257, 630, 257)    # Slot 19 (Hose)
+            painter.drawLine(745, 63, 706, 53)      # Slot 21 (Hut)
+            painter.drawLine(736, 188, 784, 188)    # Slot 22 (Handschuhe)
+            painter.drawLine(750, 302, 769, 302)    # Slot 20 (Schuhe)
+        else:
+            painter.drawLine(623, 58, 645, 58)      # Slot 24 (Brille)
+            painter.drawLine(555, 155, 606, 141)    # Slot 18 (Oberteil)
+            painter.drawLine(585, 257, 630, 257)    # Slot 19 (Hose)
+            painter.drawLine(745, 63, 709, 53)      # Slot 21 (Hut)
+            painter.drawLine(739, 188, 784, 188)    # Slot 22 (Handschuhe)
+            painter.drawLine(754, 302, 769, 302)    # Slot 20 (Schuhe)
         painter.restore()
 
         # Outfit Box

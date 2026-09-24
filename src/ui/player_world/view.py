@@ -3,12 +3,13 @@ Player & World Settings View for theHunter: Primal Savegame Editor.
 Orchestrates player attributes, unlocked blueprints, world settings, and savegame file info cards.
 """
 from typing import Dict, Optional
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox,
     QDoubleSpinBox,
     QFrame,
     QGridLayout,
+    QPushButton,
     QScrollArea,
     QSlider,
     QSpinBox,
@@ -44,6 +45,8 @@ class PlayerWorldSettingsView(QWidget):
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setStyleSheet("background-color: #12151A;")
 
         container = QWidget()
@@ -78,6 +81,10 @@ class PlayerWorldSettingsView(QWidget):
         self.slider_time: QSlider = self.card_world.slider_time
         self.spn_severity: QDoubleSpinBox = self.card_world.spn_severity
         self.slider_severity: QSlider = self.card_world.slider_severity
+
+        # Action button aliases for compatibility
+        self.btn_maximize_all: QPushButton = self.card_player.btn_maximize_all
+        self.card_savegame.btn_maximize_all = self.card_player.btn_maximize_all
 
         # Grid placement: 2x2
         grid_layout.addWidget(self.card_player, 0, 0)

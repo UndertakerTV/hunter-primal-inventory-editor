@@ -120,6 +120,12 @@ class InventoryManager:
         self._is_modified = True
 
     @property
+    def avatar_gender(self) -> str:
+        """Return gender ('male' or 'female') for the current avatar."""
+        from ..config import get_avatar_gender
+        return get_avatar_gender(self.avatar)
+
+    @property
     def seen_intro(self) -> bool:
         return bool(self.raw_data.get("seen_intro", False))
 

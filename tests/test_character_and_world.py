@@ -15,10 +15,19 @@ from PyQt6.QtCore import Qt, QPointF
 from PyQt6.QtGui import QImage, QPainter, QPixmap
 from PyQt6.QtWidgets import QApplication, QPushButton, QMessageBox
 
-from src.config import CHARACTERS, CHARACTERS_DIR
+from src.config import (
+    CHARACTERS,
+    CHARACTERS_DIR,
+    DOLL_FEMALE_PATH,
+    DOLL_MALE_PATH,
+    FEMALE_AVATAR_IDS,
+    MALE_AVATAR_IDS,
+    get_avatar_gender,
+)
 from src.core import InventoryManager
+from src.ui.canvas_scene import _get_doll_pixmap
+from src.ui.character_select_view import CharacterCard, CharacterSelectView
 from src.ui.main_window import MainWindow
-from src.ui.character_select_view import CharacterSelectView, CharacterCard
 
 
 def test_character_selection_feature():
@@ -284,6 +293,8 @@ def test_player_and_world_settings_feature():
     assert hasattr(card_save, "btn_open_explorer")
     assert hasattr(card_save, "btn_create_backup")
     assert hasattr(card_save, "btn_maximize_all")
+    assert hasattr(pw_view.card_player, "btn_maximize_all")
+    assert hasattr(pw_view, "btn_maximize_all")
     assert hasattr(card_save, "lbl_path_val")
     assert hasattr(card_save, "lbl_size_val")
     assert hasattr(card_save, "lbl_time_val")
@@ -320,12 +331,120 @@ def test_player_and_world_settings_feature():
         tmp_path.unlink(missing_ok=True)
 
 
+def test_dynamic_character_doll_gender_feature():
+    """Verify dynamic doll silhouette switching based on character avatar gender."""
+    app = QApplication.instance() or QApplication([])
+
+    # 1. Avatar Gender Logic
+    assert get_avatar_gender(1000000) == "male"
+    assert get_avatar_gender(1000001) == "male"
+    assert get_avatar_gender(1000002) == "female"
+    assert get_avatar_gender(1000003) == "female"
+
+    assert 1000000 in MALE_AVATAR_IDS
+    assert 1000001 in MALE_AVATAR_IDS
+    assert 1000002 in FEMALE_AVATAR_IDS
+    assert 1000003 in FEMALE_AVATAR_IDS
+
+    # Verify CHARACTERS configuration includes correct genders
+    char_dict = {c["id"]: c for c in CHARACTERS}
+    assert char_dict[1000000]["gender"] == "male"
+    assert char_dict[1000001]["gender"] == "male"
+    assert char_dict[1000002]["gender"] == "female"
+    assert char_dict[1000003]["gender"] == "female"
+
+    # 2. InventoryManager avatar_gender property
+    im = InventoryManager()
+    im.avatar = 1000000
+    assert im.avatar_gender == "male"
+    im.avatar = 1000001
+    assert im.avatar_gender == "male"
+    im.avatar = 1000002
+    assert im.avatar_gender == "female"
+    im.avatar = 1000003
+    assert im.avatar_gender == "female"
+
+    # 3. Silhouette Assets Existence and Dimensions
+    assert DOLL_MALE_PATH.exists(), f"Missing male doll image at: {DOLL_MALE_PATH}"
+    assert DOLL_FEMALE_PATH.exists(), f"Missing female doll image at: {DOLL_FEMALE_PATH}"
+
+    pix_male = _get_doll_pixmap("male")
+    assert pix_male is not None and not pix_male.isNull()
+    assert pix_male.width() == 112 and pix_male.height() == 285
+
+    pix_female = _get_doll_pixmap("female")
+    assert pix_female is not None and not pix_female.isNull()
+    assert pix_female.width() == 117 and pix_female.height() == 285
+
+    # Test ID overload and default compatibility
+    assert _get_doll_pixmap(1000000) == pix_male
+    assert _get_doll_pixmap(1000002) == pix_female
+    assert _get_doll_pixmap() == pix_female
+
+    # 4. UI Dynamic Switching
+    win = MainWindow()
+    win.resize(1100, 750)
+    win.show()
+    app.processEvents()
+
+    # Initial state (Male avatar 1000000)
+    win.inventory_manager.avatar = 1000000
+    win.character_view.set_selected_avatar(1000000)
+    win.scene.switch_tab("clothing")
+    app.processEvents()
+
+    # Switch avatar to Female (1000002) via Character card click
+    class MockClickEvent:
+        def button(self):
+            return Qt.MouseButton.LeftButton
+        def accept(self):
+            pass
+
+    card_female = win.character_view.cards[1000002]
+    card_female.mousePressEvent(MockClickEvent())
+    app.processEvents()
+
+    assert win.inventory_manager.avatar == 1000002
+    assert win.inventory_manager.avatar_gender == "female"
+
+    # Switch avatar to Male (1000001) via Character card click
+    card_male = win.character_view.cards[1000001]
+    card_male.mousePressEvent(MockClickEvent())
+    app.processEvents()
+
+    assert win.inventory_manager.avatar == 1000001
+    assert win.inventory_manager.avatar_gender == "male"
+
+    # Savegame load dynamically updates avatar and doll
+    from tests.conftest import create_temp_savegame
+    sav_female = create_temp_savegame({"avatar": 1000003, "inventory": []})
+    try:
+        win._load_savegame(sav_female)
+        app.processEvents()
+        assert win.inventory_manager.avatar == 1000003
+        assert win.inventory_manager.avatar_gender == "female"
+        assert win.character_view.cards[1000003].is_selected is True
+    finally:
+        sav_female.unlink(missing_ok=True)
+
+    # 5. Canvas scene drawBackground with both dolls
+    test_img = QImage(1100, 750, QImage.Format.Format_ARGB32)
+    p = QPainter(test_img)
+    win.scene.drawBackground(p, win.scene.sceneRect())
+    p.end()
+
+    print("[OK] test_dynamic_character_doll_gender_feature passed successfully!")
+
+
 class TestCharacterAndWorld(unittest.TestCase):
     def test_character_selection_feature(self):
         test_character_selection_feature()
 
     def test_player_and_world_settings_feature(self):
         test_player_and_world_settings_feature()
+
+    def test_dynamic_character_doll_gender_feature(self):
+        test_dynamic_character_doll_gender_feature()
 
 
 if __name__ == "__main__":

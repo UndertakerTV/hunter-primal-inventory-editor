@@ -2,7 +2,15 @@
 CardFrame: container card with military-dark aesthetic and header action bar.
 """
 from typing import Optional
+from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+
+
+class CompactLabel(QLabel):
+    """QLabel with controlled minimum size hint to prevent rigid layout inflation."""
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(50, super().minimumSizeHint().height())
 
 
 class CardFrame(QFrame):
@@ -30,12 +38,11 @@ class CardFrame(QFrame):
             border-top-left-radius: 5px;
             border-top-right-radius: 5px;
             border-bottom: 1px solid #282E3A;
-            padding: 4px 10px;
         """)
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(8, 6, 8, 6)
+        header_layout.setContentsMargins(12, 6, 12, 6)
 
-        self.lbl_title = QLabel(title)
+        self.lbl_title = CompactLabel(title)
         self.lbl_title.setStyleSheet("color: #ECEFF4; font-weight: bold; font-size: 12px; font-family: 'Segoe UI';")
         header_layout.addWidget(self.lbl_title)
         header_layout.addStretch()

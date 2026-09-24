@@ -6,8 +6,10 @@ from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox,
     QDoubleSpinBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QSpinBox,
     QWidget,
@@ -15,6 +17,7 @@ from PyQt6.QtWidgets import (
 
 from ...core.inventory_manager import InventoryManager
 from .card_frame import CardFrame
+from .unlocked_items_card import KNOWN_UNLOCKABLE_ITEMS
 
 
 class PlayerAttributesCard(CardFrame):
@@ -165,6 +168,38 @@ class PlayerAttributesCard(CardFrame):
         r5.addStretch()
         layout.addLayout(r5)
 
+        # Separator line
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        sep.setStyleSheet("color: #232832; margin-top: 4px; margin-bottom: 4px;")
+        layout.addWidget(sep)
+
+        # Full-width prominent action button: Maximize Character & Equipment
+        self.btn_maximize_all = QPushButton("⚡  Maximiere Charakter && Ausrüstung")
+        self.btn_maximize_all.setToolTip(
+            "Setzt Tokens (999.999), Gesundheit (3.500), alle Baupläne und Intro-Skip mit einem Klick auf Maximum."
+        )
+        self.btn_maximize_all.setStyleSheet("""
+            QPushButton {
+                background-color: #383015;
+                color: #F1C40F;
+                border: 1px solid #F1C40F;
+                border-radius: 4px;
+                padding: 7px 14px;
+                font-family: 'Segoe UI';
+                font-weight: bold;
+                font-size: 11px;
+            }
+            QPushButton:hover {
+                background-color: #4B411C;
+                color: #F7DC6F;
+                border-color: #F7DC6F;
+            }
+        """)
+        self.btn_maximize_all.clicked.connect(self._on_maximize_all_clicked)
+        layout.addWidget(self.btn_maximize_all)
+        layout.addStretch()
+
     def update_from_manager(self):
         self.spn_tokens.blockSignals(True)
         self.spn_xp.blockSignals(True)
@@ -203,3 +238,41 @@ class PlayerAttributesCard(CardFrame):
     def _on_seen_intro_toggled(self, checked: bool):
         self.inventory_manager.seen_intro = checked
         self.data_changed.emit()
+
+    def _on_maximize_all_clicked(self):
+        """Quick action: max out tokens (999,999), HP (3,500), unlock all blueprints, and set seen_intro."""
+        reply = QMessageBox.question(
+            self,
+            "Charakter & Ausrüstung maximieren",
+            "Möchtest du den Charakter und alle Ausrüstungs-Baupläne auf das Maximum setzen?\n\n"
+            "• Tokens (G-Währung): 999.999\n"
+            "• Gesundheit (HP): 3.500\n"
+            "• Alle Baupläne freischalten: Ja\n"
+            "• Intro-Sequenz überspringen (seen_intro): Ja",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self.inventory_manager.tokens = 999999
+            self.inventory_manager.player_health = 3500.0
+            all_ids = [item_id for item_id, _, _, _ in KNOWN_UNLOCKABLE_ITEMS]
+            self.inventory_manager.unlock_all_items(all_ids)
+            self.inventory_manager.seen_intro = True
+
+            self.data_changed.emit()
+
+            # Refresh all sibling cards in view if present
+            parent_view = self.parent()
+            while parent_view is not None and not hasattr(parent_view, "update_view_from_manager"):
+                parent_view = parent_view.parent()
+
+            if parent_view and hasattr(parent_view, "update_view_from_manager"):
+                parent_view.update_view_from_manager()
+            else:
+                self.update_from_manager()
+
+            QMessageBox.information(
+                self,
+                "Erfolgreich maximiert",
+                "✓ Charakterwerte und Baupläne wurden erfolgreich auf das Maximum gesetzt.",
+            )

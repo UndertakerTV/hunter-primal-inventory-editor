@@ -21,7 +21,12 @@ from PyQt6.QtWidgets import (
     QWidgetAction,
 )
 
-from ..config import CLOTHING_SETS, find_steam_savegame
+from ..config import (
+    CLOTHING_SETS,
+    DEFAULT_WINDOW_HEIGHT,
+    DEFAULT_WINDOW_WIDTH,
+    find_steam_savegame,
+)
 from ..core.inventory_manager import InventoryManager
 from .canvas_scene import CanvasScene
 from .canvas_view import CanvasView
@@ -61,7 +66,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("theHunter: Primal - Savegame Inventory Editor")
-        self.resize(1100, 750)
+        self.resize(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT)
         self.setStyleSheet(DARK_STYLESHEET)
 
         self.inventory_manager = InventoryManager()
@@ -275,6 +280,7 @@ class MainWindow(QMainWindow):
 
         if page_name == "inventory":
             self.view.fit_scene_in_view()
+            self.scene.update_doll()
         elif page_name == "character":
             self.character_view.update_selection_from_manager()
         elif page_name == "map":
@@ -336,7 +342,10 @@ class MainWindow(QMainWindow):
 
     def _on_avatar_changed(self, char_id: int):
         self._update_title()
-        self.statusBar().showMessage(f"Charakter geändert: ID {char_id}", 4000)
+        self.scene.update_doll()
+        gender = self.inventory_manager.avatar_gender
+        gender_de = "Männlich" if gender == "male" else "Weiblich"
+        self.statusBar().showMessage(f"Charakter geändert: ID {char_id} ({gender_de})", 4000)
 
     def _toggle_catalog(self):
         is_visible = not self.catalog_drawer.isVisible()
@@ -384,6 +393,7 @@ class MainWindow(QMainWindow):
             self.inventory_manager.load_file(filepath)
             self._update_header_stats()
             self.scene.refresh_items()
+            self.scene.update_doll()
             self.character_view.set_selected_avatar(self.inventory_manager.avatar)
             self._update_title()
 

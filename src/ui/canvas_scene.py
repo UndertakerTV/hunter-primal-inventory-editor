@@ -6,7 +6,7 @@ from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QGraphicsScene, QMessageBox
 
-from ..config import CANVAS_HEIGHT, CANVAS_WIDTH, SLOT_PLACEHOLDERS_DIR
+from ..config import CANVAS_HEIGHT, CANVAS_WIDTH, IMAGES_DIR, SLOT_PLACEHOLDERS_DIR
 from ..core.inventory_manager import InventoryManager
 from ..core.item import InventoryItem
 from .backpack_layout import calculate_backpack_placements, calculate_scrollbar_thumb
@@ -15,16 +15,32 @@ from .draggable_item import DraggableItem
 from .slot_graphics_item import SlotGraphicsItem
 
 _DOLL_PIXMAP: Optional[QPixmap] = None
+_DOLL_PIXMAPS: Dict[str, QPixmap] = {}
 _GROUND_PIXMAP: Optional[QPixmap] = None
 
 
-def _get_doll_pixmap() -> Optional[QPixmap]:
-    global _DOLL_PIXMAP
-    if _DOLL_PIXMAP is None:
-        p = SLOT_PLACEHOLDERS_DIR / "doll_female.png"
-        if p.exists():
-            _DOLL_PIXMAP = QPixmap(str(p))
-    return _DOLL_PIXMAP
+def _get_doll_pixmap(gender_or_id: Optional[object] = None) -> Optional[QPixmap]:
+    global _DOLL_PIXMAP, _DOLL_PIXMAPS
+    target_gender = "female"
+    if isinstance(gender_or_id, int):
+        target_gender = "male" if gender_or_id in (1000000, 1000001) else "female"
+    elif isinstance(gender_or_id, str) and gender_or_id.lower() in ("male", "m"):
+        target_gender = "male"
+
+    if target_gender not in _DOLL_PIXMAPS or _DOLL_PIXMAPS[target_gender].isNull():
+        filename = "doll_male.png" if target_gender == "male" else "doll_female.png"
+        for folder in (IMAGES_DIR, SLOT_PLACEHOLDERS_DIR):
+            p = folder / filename
+            if p.exists():
+                pix = QPixmap(str(p))
+                if not pix.isNull():
+                    _DOLL_PIXMAPS[target_gender] = pix
+                    break
+
+    res = _DOLL_PIXMAPS.get(target_gender)
+    if target_gender == "female":
+        _DOLL_PIXMAP = res
+    return res
 
 
 def _get_ground_pixmap() -> Optional[QPixmap]:
@@ -133,6 +149,9 @@ class CanvasScene(QGraphicsScene):
             _get_ground_pixmap()
         )
 
+        gender = getattr(self.inventory_manager, "avatar_gender", "female")
+        doll_pix = _get_doll_pixmap(gender)
+
         draw_equipment_panel(
             painter,
             self.panel_equip_rect,
@@ -140,8 +159,9 @@ class CanvasScene(QGraphicsScene):
             self.tab_btn_equip,
             self.tab_btn_cloth,
             self.btn_outfit_rect,
-            _get_doll_pixmap(),
-            self.inventory_manager.get_active_clothing_set()
+            doll_pix,
+            self.inventory_manager.get_active_clothing_set(),
+            gender=gender
         )
 
         clothing_cats = {"shirt", "pants", "boots", "hat", "gloves", "glasses"}
@@ -305,6 +325,10 @@ class CanvasScene(QGraphicsScene):
             self.item_graphics[it.guid] = drag_item
 
         self._layout_backpack(backpack_items)
+        self.update()
+
+    def update_doll(self):
+        """Trigger repaint to update the doll silhouette when avatar changes."""
         self.update()
 
     def mousePressEvent(self, event):

@@ -30,6 +30,7 @@ from tests.test_inventory_core import (
 from tests.test_character_and_world import (
     test_character_selection_feature,
     test_player_and_world_settings_feature,
+    test_dynamic_character_doll_gender_feature,
 )
 
 from tests.test_map_and_fog import (
@@ -63,6 +64,7 @@ __all__ = [
     "test_character_selection_feature",
     "test_map_and_spawn_point_feature",
     "test_player_and_world_settings_feature",
+    "test_dynamic_character_doll_gender_feature",
     "test_fog_of_war_feature",
 ]
 
@@ -90,6 +92,8 @@ def run_all_tests():
     print("[OK] test_character_selection_feature")
     test_player_and_world_settings_feature()
     print("[OK] test_player_and_world_settings_feature")
+    test_dynamic_character_doll_gender_feature()
+    print("[OK] test_dynamic_character_doll_gender_feature")
 
     print("\nRunning Map & Fog of War tests...")
     test_map_and_spawn_point_feature()

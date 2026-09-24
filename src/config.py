@@ -20,13 +20,29 @@ SLOT_DEFINITIONS_PATH = DATA_DIR / "slot_definitions.json"
 PRESETS_FILE_PATH = DATA_DIR / "presets.json"
 CAMPS_DB_PATH = DATA_DIR / "camps.json"
 
+DEFAULT_WINDOW_WIDTH = 1320
+DEFAULT_WINDOW_HEIGHT = 850
+
 # Playable Characters in theHunter: Primal
 CHARACTERS = [
-    {"id": 1000000, "name": "Charakter 1", "image": "character_1000000.png"},
-    {"id": 1000001, "name": "Charakter 2", "image": "character_1000001.png"},
-    {"id": 1000002, "name": "Charakter 3", "image": "character_1000002.png"},
-    {"id": 1000003, "name": "Charakter 4", "image": "character_1000003.png"},
+    {"id": 1000000, "name": "Charakter 1", "gender": "male", "image": "character_1000000.png"},
+    {"id": 1000001, "name": "Charakter 2", "gender": "male", "image": "character_1000001.png"},
+    {"id": 1000002, "name": "Charakter 3", "gender": "female", "image": "character_1000002.png"},
+    {"id": 1000003, "name": "Charakter 4", "gender": "female", "image": "character_1000003.png"},
 ]
+
+MALE_AVATAR_IDS = {1000000, 1000001}
+FEMALE_AVATAR_IDS = {1000002, 1000003}
+
+DOLL_MALE_PATH = IMAGES_DIR / "doll_male.png"
+DOLL_FEMALE_PATH = IMAGES_DIR / "doll_female.png"
+
+
+def get_avatar_gender(avatar_id: int) -> str:
+    """Return gender ('male' or 'female') for the given avatar ID."""
+    if avatar_id in MALE_AVATAR_IDS:
+        return "male"
+    return "female"
 
 # Defined 1-Click Clothing Sets
 # Slots: 18: Oberteil, 19: Hose, 20: Schuhe, 21: Hut/Helm, 22: Handschuhe, 24: Brille

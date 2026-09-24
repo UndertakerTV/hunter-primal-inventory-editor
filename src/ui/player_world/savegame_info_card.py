@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 from typing import Optional
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -20,8 +20,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ...core.inventory_manager import InventoryManager
-from .card_frame import CardFrame
-from .unlocked_items_card import KNOWN_UNLOCKABLE_ITEMS
+from .card_frame import CardFrame, CompactLabel
 
 
 class ElidedLabel(QLabel):
@@ -30,6 +29,9 @@ class ElidedLabel(QLabel):
     def __init__(self, text: str = "", parent: Optional[QWidget] = None):
         super().__init__(text, parent)
         self._raw_text = text
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(60, super().minimumSizeHint().height())
 
     def setText(self, text: str):
         self._raw_text = text
@@ -84,12 +86,12 @@ class SavegameInfoCard(CardFrame):
 
         lbl_size_title = QLabel("Dateigröße:")
         lbl_size_title.setStyleSheet("color: #8C9BB0; font-weight: bold; font-size: 11px;")
-        self.lbl_size_val = QLabel("-")
+        self.lbl_size_val = CompactLabel("-")
         self.lbl_size_val.setStyleSheet("color: #ECEFF4; font-size: 11px;")
 
         lbl_time_title = QLabel("Letzte Speicherung:")
         lbl_time_title.setStyleSheet("color: #8C9BB0; font-weight: bold; font-size: 11px;")
-        self.lbl_time_val = QLabel("-")
+        self.lbl_time_val = CompactLabel("-")
         self.lbl_time_val.setStyleSheet("color: #ECEFF4; font-size: 11px;")
 
         grid.addWidget(lbl_path_title, 0, 0)
@@ -112,7 +114,7 @@ class SavegameInfoCard(CardFrame):
         btns_row = QHBoxLayout()
         btns_row.setSpacing(8)
 
-        self.btn_open_explorer = QPushButton("📁  Im Windows Explorer öffnen")
+        self.btn_open_explorer = QPushButton("📁  Im Explorer öffnen")
         self.btn_open_explorer.setToolTip("Öffnet den Speicherordner der aktuellen Savegame-Datei im Windows Explorer.")
         self.btn_open_explorer.setStyleSheet("""
             QPushButton {
@@ -134,7 +136,7 @@ class SavegameInfoCard(CardFrame):
         self.btn_open_explorer.clicked.connect(self._on_open_explorer_clicked)
         btns_row.addWidget(self.btn_open_explorer)
 
-        self.btn_create_backup = QPushButton("💾  Sicherheits-Backup erstellen")
+        self.btn_create_backup = QPushButton("💾  Backup erstellen")
         self.btn_create_backup.setToolTip("Erstellt sofort eine Sicherheitskopie der aktuellen Savegame-Datei (tHPsave.sav.bak_YYYYMMDD_HHMMSS).")
         self.btn_create_backup.setStyleSheet("""
             QPushButton {
@@ -156,29 +158,6 @@ class SavegameInfoCard(CardFrame):
         btns_row.addWidget(self.btn_create_backup)
 
         layout.addLayout(btns_row)
-
-        # 4. Maximize Character & Equipment Quick-Action Button
-        self.btn_maximize_all = QPushButton("⚡  Maximiere Charakter && Ausrüstung")
-        self.btn_maximize_all.setToolTip("Schnellaktion: Setzt Tokens auf 999.999, HP auf 3.500, schaltet alle Blueprints frei und aktiviert seen_intro.")
-        self.btn_maximize_all.setStyleSheet("""
-            QPushButton {
-                background-color: #383015;
-                color: #F1C40F;
-                border: 1px solid #F1C40F;
-                border-radius: 4px;
-                padding: 8px 14px;
-                font-family: 'Segoe UI';
-                font-weight: bold;
-                font-size: 11px;
-            }
-            QPushButton:hover {
-                background-color: #4B411C;
-                color: #F7DC6F;
-            }
-        """)
-        self.btn_maximize_all.clicked.connect(self._on_maximize_all_clicked)
-        layout.addWidget(self.btn_maximize_all)
-
         layout.addStretch()
 
     def update_from_manager(self):
@@ -253,38 +232,3 @@ class SavegameInfoCard(CardFrame):
         except Exception as e:
             QMessageBox.critical(self, "Fehler beim Backup", f"Sicherheitskopie fehlgeschlagen:\n{e}")
 
-    def _on_maximize_all_clicked(self):
-        """Quick action: max out tokens (999,999), HP (3,500), unlock all blueprints, and set seen_intro."""
-        reply = QMessageBox.question(
-            self,
-            "Charakter & Ausrüstung maximieren",
-            "Möchtest du den Charakter und alle Ausrüstungs-Baupläne auf das Maximum setzen?\n\n"
-            "• Tokens (G-Währung): 999.999\n"
-            "• Gesundheit (HP): 3.500\n"
-            "• Alle Baupläne freischalten: Ja\n"
-            "• Intro-Sequenz überspringen (seen_intro): Ja",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.Yes
-        )
-        if reply == QMessageBox.StandardButton.Yes:
-            self.inventory_manager.tokens = 999999
-            self.inventory_manager.player_health = 3500.0
-            all_ids = [item_id for item_id, _, _, _ in KNOWN_UNLOCKABLE_ITEMS]
-            self.inventory_manager.unlock_all_items(all_ids)
-            self.inventory_manager.seen_intro = True
-
-            self.data_changed.emit()
-
-            # Refresh all sibling cards in view if present
-            parent_view = self.parent()
-            while parent_view is not None and not hasattr(parent_view, "update_view_from_manager"):
-                parent_view = parent_view.parent()
-
-            if parent_view and hasattr(parent_view, "update_view_from_manager"):
-                parent_view.update_view_from_manager()
-
-            QMessageBox.information(
-                self,
-                "Erfolgreich maximiert",
-                "✓ Charakterwerte und Baupläne wurden erfolgreich auf das Maximum gesetzt."
-            )

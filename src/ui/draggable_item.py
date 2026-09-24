@@ -4,8 +4,7 @@ from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (
     QGraphicsItem,
     QInputDialog,
-    QMenu,
-    QMessageBox
+    QMenu
 )
 from ..core.item import InventoryItem
 
@@ -78,6 +77,13 @@ class DraggableItem(QGraphicsItem):
         self.original_slot = inv_item.slot
 
         self._update_tooltip()
+
+    @property
+    def item(self) -> InventoryItem:
+        return self.inv_item
+
+    def revert_position(self):
+        self.setPos(self.drag_start_pos)
 
     def set_tile_size(self, w: float, h: float):
         self.prepareGeometryChange()

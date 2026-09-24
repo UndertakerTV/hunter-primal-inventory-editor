@@ -2,11 +2,9 @@
 Character selection view for theHunter: Primal Savegame Inventory Editor.
 Provides an authentic in-game UI to choose between the 4 playable survivor avatars.
 """
-from pathlib import Path
-from typing import Dict, Optional
-from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
+from typing import Dict
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import (
-    QBrush,
     QColor,
     QFont,
     QPainter,
@@ -18,7 +16,6 @@ from PyQt6.QtWidgets import (
     QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
-    QSizePolicy,
     QVBoxLayout,
     QWidget
 )

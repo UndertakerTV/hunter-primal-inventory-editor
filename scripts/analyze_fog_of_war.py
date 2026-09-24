@@ -118,6 +118,10 @@ def generate_full_reveal_string() -> str:
 def generate_reset_mask_string(byte_count: int = TOTAL_BYTES, level: int = 6) -> str:
     """Generate 0% reset string (all bits set to 0)."""
     empty_mask = b"\x00" * byte_count
+    compressed = zlib.compress(empty_mask, level=level)
+    return base64.b64encode(compressed).decode("ascii")
+
+
 def generate_calibrated_island_mask(reference_save_path: Path) -> tuple[str, bytes, any]:
     """
     Generate calibrated 100% gapless island bitmask from Ground Truth reference savegame.

@@ -1,9 +1,12 @@
 """
 Capture screenshots of all 4 pages and sub-views of theHunter: Primal Inventory Editor.
 """
+import os
 from pathlib import Path
 import sys
 import time
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -27,7 +30,7 @@ def capture_all():
 
     out_dir = Path("assets/images")
     out_dir.mkdir(parents=True, exist_ok=True)
-    current_artifacts_dir = Path(r"C:\Users\timon\.gemini\antigravity\brain\5c2901ed-4163-4f7d-ab6a-9e1c2f036707")
+    current_artifacts_dir = Path(r"C:\Users\timon\.gemini\antigravity\brain\bb82a478-7197-4796-8b4e-2fc2be104b30")
 
     # 1. Page 1: Inventory - Equipment Tab
     win._switch_page("inventory")

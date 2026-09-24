@@ -2,9 +2,6 @@
 Configuration constants and paths for hunter-Primal-Inventory-Editor.
 """
 from pathlib import Path
-import glob
-import json
-import os
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"

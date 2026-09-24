@@ -2,16 +2,12 @@
 Item Catalog Drawer (Sidebar) for spawning items into inventory via Drag-and-Drop or Double-Click.
 """
 from typing import Dict, List, Optional
-from PyQt6.QtCore import QPoint, QRect, QRectF, QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import (
-    QBrush,
-    QColor,
     QDrag,
     QFont,
-    QIcon,
     QMouseEvent,
     QPainter,
-    QPen,
     QPixmap,
 )
 from PyQt6.QtWidgets import (
@@ -25,13 +21,12 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
-    QStyle,
-    QStyledItemDelegate,
     QVBoxLayout,
     QWidget,
 )
 
 from ..core.item_database import ItemDatabase
+from .catalog_item_delegate import CatalogItemDelegate
 from .draggable_item import get_item_pixmap
 
 CATEGORY_DISPLAY_NAMES: Dict[str, str] = {
@@ -51,104 +46,6 @@ CATEGORY_DISPLAY_NAMES: Dict[str, str] = {
 
 CLOTHING_CATEGORIES = {"glasses", "hat", "shirt", "gloves", "pants", "boots"}
 TOOL_CATEGORIES = {"equipment", "consumable", "caller"}
-
-
-class CatalogItemDelegate(QStyledItemDelegate):
-    """Custom delegate to render compact 2-column grid item card."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-
-    def sizeHint(self, option, index) -> QSize:
-        return QSize(130, 86)
-
-    def paint(self, painter: QPainter, option, index):
-        painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-
-        rect = option.rect
-        is_selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        is_hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
-
-        # 1. Tile Container Background & Border (#1B1E23 with #2B313C)
-        if is_selected:
-            bg_color = QColor(34, 51, 72, 245)      # #223348
-            border_color = QColor(93, 173, 226, 230) # #5DADE2
-        elif is_hovered:
-            bg_color = QColor(37, 44, 55, 230)      # #252C37
-            border_color = QColor(76, 89, 109, 200)  # #4C596D
-        else:
-            bg_color = QColor(27, 30, 35, 215)      # #1B1E23
-            border_color = QColor(43, 49, 60, 180)   # #2B313C
-
-        card_rect = rect.adjusted(2, 2, -2, -2)
-        painter.setBrush(QBrush(bg_color))
-        painter.setPen(QPen(border_color, 1.0))
-        painter.drawRoundedRect(card_rect, 4, 4)
-
-        # 2. Fixed Image Bounding Box (Upper area: 112x44 px, centered)
-        box_w = 112
-        box_h = 44
-        box_x = card_rect.x() + (card_rect.width() - box_w) // 2
-        box_y = card_rect.y() + 4
-        img_box = QRect(box_x, box_y, box_w, box_h)
-
-        # Inset image background
-        painter.setBrush(QBrush(QColor(18, 21, 26, 230)))  # #12151A
-        painter.setPen(QPen(QColor(36, 41, 51, 160), 1.0)) # #242933
-        painter.drawRoundedRect(img_box, 3, 3)
-
-        item_id = index.data(Qt.ItemDataRole.UserRole)
-        category = index.data(Qt.ItemDataRole.UserRole + 1) or ""
-        pixmap = get_item_pixmap(item_id) if item_id is not None else None
-        if pixmap and not pixmap.isNull():
-            pm_w = pixmap.width()
-            pm_h = pixmap.height()
-            ar = pm_w / pm_h if pm_h > 0 else 1.0
-
-            # Proportional bounds:
-            # Upper image box is 112x44 px.
-            # Very wide items (AR > 1.8 like glasses, supply drop transmitter)
-            # are limited to max 76px width to maintain at least 18px horizontal padding,
-            # ensuring realistic proportion alongside gloves, hats, and ammo.
-            if category == "weapon":
-                max_w = 88  # Weapons: 12px padding left/right
-                max_h = 36
-            elif ar > 1.8:
-                max_w = 76  # Glasses & flat tools bounded to 76px (18px padding to box edges)
-                max_h = 32
-            else:
-                max_w = 68  # Compact / normal items: at least 22px padding left/right
-                max_h = 36
-
-            scaled_pm = pixmap.scaled(
-                max_w,
-                max_h,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-            px = img_box.x() + (box_w - scaled_pm.width()) / 2.0
-            py = img_box.y() + (box_h - scaled_pm.height()) / 2.0
-            painter.drawPixmap(int(round(px)), int(round(py)), scaled_pm)
-
-        # 3. Item Name (German, 1-line centered with ellipsis, 8pt Bold)
-        name_de = index.data(Qt.ItemDataRole.DisplayRole) or ""
-        name_y = box_y + box_h + 3
-        painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
-        painter.setPen(QColor(236, 239, 244)) # #ECEFF4
-        name_rect = QRect(card_rect.x() + 4, name_y, card_rect.width() - 8, 14)
-        elided_name = painter.fontMetrics().elidedText(name_de, Qt.TextElideMode.ElideRight, name_rect.width())
-        painter.drawText(name_rect, Qt.AlignmentFlag.AlignCenter, elided_name)
-
-        # 4. Item ID (Subtle gray, centered, 7pt)
-        id_y = name_y + 14
-        painter.setFont(QFont("Segoe UI", 7))
-        painter.setPen(QColor(140, 155, 176)) # #8C9BB0
-        id_rect = QRect(card_rect.x() + 4, id_y, card_rect.width() - 8, 13)
-        painter.drawText(id_rect, Qt.AlignmentFlag.AlignCenter, f"ID: {item_id}")
-
-        painter.restore()
 
 
 class CatalogListWidget(QListWidget):

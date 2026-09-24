@@ -1,18 +1,14 @@
 """
 Main Window for theHunter: Primal Savegame Inventory Editor.
+Coordinates top navigation, canvas view, character select, world map, and player settings.
 """
 from pathlib import Path
-from PyQt6.QtCore import QPointF, QSize, Qt
-from PyQt6.QtGui import QAction, QFont, QIcon, QKeySequence
+from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtGui import QAction, QKeySequence
 from PyQt6.QtWidgets import (
-    QApplication,
-    QButtonGroup,
     QDoubleSpinBox,
     QFileDialog,
-    QFrame,
     QHBoxLayout,
-    QInputDialog,
-    QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -20,87 +16,48 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
     QSpinBox,
     QStackedWidget,
-    QStatusBar,
     QVBoxLayout,
     QWidget,
-    QWidgetAction
+    QWidgetAction,
 )
+
 from ..config import CLOTHING_SETS, find_steam_savegame
 from ..core.inventory_manager import InventoryManager
 from .canvas_scene import CanvasScene
 from .canvas_view import CanvasView
 from .character_select_view import CharacterSelectView
+from .dialogs import (
+    populate_preset_menu,
+    prompt_clear_inventory,
+    prompt_delete_preset,
+    prompt_load_preset,
+    prompt_save_preset,
+)
 from .item_catalog_drawer import ItemCatalogDrawer
 from .map_view import MapView
+from .navigation_bar import NavigationBar
 from .outfit_menu import OutfitMenu, OutfitRowWidget
 from .player_world_view import PlayerWorldSettingsView
 
 DARK_STYLESHEET = """
-QMainWindow {
-    background-color: #12151A;
-}
-QMenuBar {
-    background-color: #181C22;
-    color: #D8DEE9;
-    border-bottom: 1px solid #2B313C;
-    font-family: 'Segoe UI';
-}
-QMenuBar::item:selected {
-    background-color: #2E3440;
-    color: #88C0D0;
-}
-QMenu {
-    background-color: #1E2228;
-    color: #ECEFF4;
-    border: 1px solid #434C5E;
-}
-QMenu::item:selected {
-    background-color: #3B4252;
-    color: #88C0D0;
-}
-QToolBar {
-    background-color: #181C22;
-    border-bottom: 1px solid #2B313C;
-    spacing: 6px;
-    padding: 3px;
-}
-QStatusBar {
-    background-color: #14171D;
-    color: #9AA0A6;
-    border-top: 1px solid #252A33;
-    font-size: 11px;
-}
-QLabel {
-    color: #D8DEE9;
-}
-QSpinBox, QDoubleSpinBox {
-    background-color: #1F242C;
-    color: #ECEFF4;
-    border: 1px solid #3B4252;
-    border-radius: 2px;
-    padding: 2px 5px;
-    font-family: 'Consolas';
-}
-QPushButton {
-    background-color: #252B35;
-    color: #D8DEE9;
-    border: 1px solid #3B4252;
-    border-radius: 3px;
-    padding: 4px 10px;
-    font-family: 'Segoe UI';
-}
-QPushButton:hover {
-    background-color: #2E3642;
-    border-color: #4C566A;
-}
-QPushButton:checked {
-    background-color: #5A2020;
-    color: #FF8080;
-    border: 1px solid #C0392B;
-}
+QMainWindow { background-color: #12151A; }
+QMenuBar { background-color: #181C22; color: #D8DEE9; border-bottom: 1px solid #2B313C; font-family: 'Segoe UI'; }
+QMenuBar::item:selected { background-color: #2E3440; color: #88C0D0; }
+QMenu { background-color: #1E2228; color: #ECEFF4; border: 1px solid #434C5E; }
+QMenu::item:selected { background-color: #3B4252; color: #88C0D0; }
+QToolBar { background-color: #181C22; border-bottom: 1px solid #2B313C; spacing: 6px; padding: 3px; }
+QStatusBar { background-color: #14171D; color: #9AA0A6; border-top: 1px solid #252A33; font-size: 11px; }
+QLabel { color: #D8DEE9; }
+QSpinBox, QDoubleSpinBox { background-color: #1F242C; color: #ECEFF4; border: 1px solid #3B4252; border-radius: 2px; padding: 2px 5px; font-family: 'Consolas'; }
+QPushButton { background-color: #252B35; color: #D8DEE9; border: 1px solid #3B4252; border-radius: 3px; padding: 4px 10px; font-family: 'Segoe UI'; }
+QPushButton:hover { background-color: #2E3642; border-color: #4C566A; }
+QPushButton:checked { background-color: #5A2020; color: #FF8080; border: 1px solid #C0392B; }
 """
 
+
 class MainWindow(QMainWindow):
+    """Main application window for theHunter: Primal Savegame Editor."""
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("theHunter: Primal - Savegame Inventory Editor")
@@ -109,7 +66,6 @@ class MainWindow(QMainWindow):
 
         self.inventory_manager = InventoryManager()
 
-        # Canvas scene & view
         self.scene = CanvasScene(self.inventory_manager, self)
         self.view = CanvasView(self.scene, self)
 
@@ -117,7 +73,6 @@ class MainWindow(QMainWindow):
         self._init_menu()
         self._connect_signals()
 
-        # Auto-load Steam save if found
         steam_save = find_steam_savegame()
         if steam_save and steam_save.exists():
             self._load_savegame(steam_save)
@@ -131,197 +86,64 @@ class MainWindow(QMainWindow):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        # In-game Header Bar (Account balance, Level/XP, Health)
-        class HeaderBar(QFrame):
-            def minimumSizeHint(self):
-                return QSize(600, 36)
+        # Top Navigation Bar
+        self.nav_bar = NavigationBar(self)
+        self.nav_bar.page_switch_requested.connect(self._switch_page)
+        self.nav_bar.presets_menu_requested.connect(self._show_header_presets_menu)
+        self.nav_bar.clear_inventory_requested.connect(self._clear_entire_inventory)
+        main_layout.addWidget(self.nav_bar)
 
-        header_frame = HeaderBar()
-        header_frame.setStyleSheet("background-color: #15191F; border-bottom: 1px solid #232832; padding: 4px;")
-        header_layout = QHBoxLayout(header_frame)
-        header_layout.setContentsMargins(15, 3, 15, 3)
+        # Direct button references for backwards-compatibility
+        self.nav_button_group = self.nav_bar.nav_button_group
+        self.btn_nav_inventory = self.nav_bar.btn_nav_inventory
+        self.btn_nav_character = self.nav_bar.btn_nav_character
+        self.btn_nav_map = self.nav_bar.btn_nav_map
+        self.btn_nav_player_world = self.nav_bar.btn_nav_player_world
+        self.btn_presets = self.nav_bar.btn_presets
+        self.btn_clear_inventory = self.nav_bar.btn_clear_inventory
 
-        # Navigation Tabs: [ 🎒 Inventar ] [ 👤 Charakter ] [ 🗺 Karte & Spawnpunkte ] [ ⚙️ Spieler & Welt ]
-        self.nav_button_group = QButtonGroup(self)
-        self.nav_button_group.setExclusive(True)
-
-        self.btn_nav_inventory = QPushButton("🎒  Inventar")
-        self.btn_nav_inventory.setCheckable(True)
-        self.btn_nav_inventory.setChecked(True)
-        self.btn_nav_inventory.setToolTip("Zu Inventar & Ausrüstung wechseln (Ctrl+1)")
-        self.nav_button_group.addButton(self.btn_nav_inventory)
-
-        self.btn_nav_character = QPushButton("👤  Charakter")
-        self.btn_nav_character.setCheckable(True)
-        self.btn_nav_character.setChecked(False)
-        self.btn_nav_character.setToolTip("Zur Charakterauswahl wechseln (Ctrl+2)")
-        self.nav_button_group.addButton(self.btn_nav_character)
-
-        self.btn_nav_map = QPushButton("🗺  Karte && Spawnpunkte")
-        self.btn_nav_map.setCheckable(True)
-        self.btn_nav_map.setChecked(False)
-        self.btn_nav_map.setToolTip("Zur Weltkarte & Spawnpunkt-Auswahl wechseln (Ctrl+3)")
-        self.nav_button_group.addButton(self.btn_nav_map)
-
-        self.btn_nav_player_world = QPushButton("⚙️  Spieler && Welt")
-        self.btn_nav_player_world.setCheckable(True)
-        self.btn_nav_player_world.setChecked(False)
-        self.btn_nav_player_world.setToolTip("Zu Spieler- & Welteinstellungen wechseln (Ctrl+4)")
-        self.nav_button_group.addButton(self.btn_nav_player_world)
-
-        nav_btn_style = """
-            QPushButton {
-                background-color: #1A1F27;
-                color: #8C9BB0;
-                border: 1px solid #2B3340;
-                border-radius: 3px;
-                padding: 4px 14px;
-                font-family: 'Segoe UI';
-                font-weight: bold;
-                font-size: 11px;
-            }
-            QPushButton:hover {
-                background-color: #242C38;
-                color: #ECEFF4;
-                border-color: #4C5E78;
-            }
-            QPushButton:checked {
-                background-color: #1F2836;
-                color: #5DADE2;
-                border: 1px solid #3A628A;
-            }
-        """
-        self.btn_nav_inventory.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
-        self.btn_nav_inventory.setStyleSheet(nav_btn_style)
-
-        self.btn_nav_character.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
-        self.btn_nav_character.setStyleSheet(nav_btn_style)
-
-        self.btn_nav_map.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
-        self.btn_nav_map.setStyleSheet(nav_btn_style)
-
-        self.btn_nav_player_world.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
-        self.btn_nav_player_world.setStyleSheet(nav_btn_style)
-
-        self.btn_nav_inventory.clicked.connect(lambda: self._switch_page("inventory"))
-        self.btn_nav_character.clicked.connect(lambda: self._switch_page("character"))
-        self.btn_nav_map.clicked.connect(lambda: self._switch_page("map"))
-        self.btn_nav_player_world.clicked.connect(lambda: self._switch_page("player_world"))
-
-        header_layout.addWidget(self.btn_nav_inventory)
-        header_layout.addSpacing(6)
-        header_layout.addWidget(self.btn_nav_character)
-        header_layout.addSpacing(6)
-        header_layout.addWidget(self.btn_nav_map)
-        header_layout.addSpacing(6)
-        header_layout.addWidget(self.btn_nav_player_world)
-
-        header_layout.addStretch()
-
-        # Presets Button
-        self.btn_presets = QPushButton("⚡ Presets ▾")
-        self.btn_presets.setToolTip("Preset-Manager: Komplette Loadouts speichern & laden")
-        self.btn_presets.setStyleSheet("""
-            QPushButton {
-                background-color: #1F2836;
-                color: #88C0D0;
-                border: 1px solid #35495E;
-                border-radius: 3px;
-                padding: 4px 10px;
-                font-family: 'Segoe UI';
-                font-weight: bold;
-                font-size: 11px;
-            }
-            QPushButton:hover {
-                background-color: #2D3B4E;
-                color: #B4E1EC;
-                border-color: #5DADE2;
-            }
-        """)
-        self.btn_presets.clicked.connect(self._show_header_presets_menu)
-        header_layout.addWidget(self.btn_presets)
-
-        header_layout.addSpacing(8)
-
-        # Clear Entire Inventory Button
-        self.btn_clear_inventory = QPushButton("🗑 Inventar leeren")
-        self.btn_clear_inventory.setToolTip("Gesamtes Inventar (Ausrüstung, Kleidung, Rucksack) leeren")
-        self.btn_clear_inventory.setStyleSheet("""
-            QPushButton {
-                background-color: #221D22;
-                color: #E06C75;
-                border: 1px solid #4D2628;
-                border-radius: 3px;
-                padding: 4px 10px;
-                font-family: 'Segoe UI';
-                font-size: 11px;
-            }
-            QPushButton:hover {
-                background-color: #381E22;
-                color: #FF858F;
-                border: 1px solid #C0392B;
-            }
-        """)
-        self.btn_clear_inventory.clicked.connect(self._clear_entire_inventory)
-        header_layout.addWidget(self.btn_clear_inventory)
-
-        main_layout.addWidget(header_frame)
-
-        # Stacked Widget for Page Switching (Page 0: Inventory, Page 1: Character Select)
+        # Stacked Pages
         self.stack = QStackedWidget(self)
 
-        # Page 0: Inventory Container (Canvas View + Edge Toggle Flap + Catalog Drawer)
+        # Page 0: Inventory
         self.inventory_page = QWidget()
-        inventory_layout = QHBoxLayout(self.inventory_page)
-        inventory_layout.setContentsMargins(0, 0, 0, 0)
-        inventory_layout.setSpacing(0)
-
-        inventory_layout.addWidget(self.view, 1)
+        inv_layout = QHBoxLayout(self.inventory_page)
+        inv_layout.setContentsMargins(0, 0, 0, 0)
+        inv_layout.setSpacing(0)
+        inv_layout.addWidget(self.view, 1)
 
         self.btn_edge_toggle = QPushButton("◀\n\nK\nA\nT\nA\nL\nO\nG")
         self.btn_edge_toggle.setFixedWidth(24)
         self.btn_edge_toggle.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         self.btn_edge_toggle.setCheckable(True)
         self.btn_edge_toggle.setChecked(False)
-        self.btn_edge_toggle.setToolTip("Item-Katalog Seitenleiste ein-/ausblenden (F2)")
+        self.btn_edge_toggle.setToolTip("Item-Katalog ein-/ausblenden (F2)")
         self.btn_edge_toggle.clicked.connect(self._toggle_catalog)
         self.btn_edge_toggle.setStyleSheet("""
             QPushButton {
-                background-color: #161A20;
+                background-color: #171B22;
                 color: #8C9BB0;
                 border: none;
-                border-left: 1px solid #282E39;
+                border-left: 1px solid #282E3A;
+                border-radius: 0px;
                 font-family: 'Segoe UI';
                 font-weight: bold;
-                font-size: 9px;
-                padding: 4px 0px;
+                font-size: 10px;
+                padding: 0px;
             }
-            QPushButton:hover {
-                background-color: #242C38;
-                color: #5DADE2;
-            }
-            QPushButton:checked {
-                background-color: #1F2836;
-                color: #5DADE2;
-                border-left: 1px solid #3A4B62;
-            }
+            QPushButton:hover { background-color: #242C38; color: #5DADE2; }
+            QPushButton:checked { background-color: #1F2836; color: #5DADE2; border-left: 1px solid #3A4B62; }
         """)
-        inventory_layout.addWidget(self.btn_edge_toggle)
-
-        # Alias for backwards-compatibility
+        inv_layout.addWidget(self.btn_edge_toggle)
         self.btn_toggle_catalog = self.btn_edge_toggle
 
         self.catalog_drawer = ItemCatalogDrawer(self)
         self.catalog_drawer.setVisible(False)
-        inventory_layout.addWidget(self.catalog_drawer)
+        inv_layout.addWidget(self.catalog_drawer)
 
         self.stack.addWidget(self.inventory_page)
 
-        # Page 1: Character Select View
-        self.character_view = CharacterSelectView(self.inventory_manager, self)
-        self.stack.addWidget(self.character_view)
-
-        # Page 2: World Map & Spawn Points View
+        # Page 1: Map
         self.map_view = MapView(self)
         self.map_view.camp_selected.connect(self._on_camp_preview)
         self.map_view.spawn_committed.connect(self._on_spawn_point_committed)
@@ -330,33 +152,29 @@ class MainWindow(QMainWindow):
         self.map_view.reset_fog_requested.connect(self._on_map_reset_fog)
         self.stack.addWidget(self.map_view)
 
-        # Page 3: Player & World Settings View
+        # Page 2: Character
+        self.character_view = CharacterSelectView(self.inventory_manager, self)
+        self.stack.addWidget(self.character_view)
+
+        # Page 3: Player & World Settings
         self.player_world_view = PlayerWorldSettingsView(self.inventory_manager, self)
         self.player_world_view.data_changed.connect(self._on_player_world_data_changed)
         self.stack.addWidget(self.player_world_view)
 
         main_layout.addWidget(self.stack, 1)
 
-        # Keyboard shortcuts for fast page switching
-        act_nav_inv = QAction(self)
-        act_nav_inv.setShortcut(QKeySequence("Ctrl+1"))
-        act_nav_inv.triggered.connect(lambda: self._switch_page("inventory"))
-        self.addAction(act_nav_inv)
-
-        act_nav_char = QAction(self)
-        act_nav_char.setShortcut(QKeySequence("Ctrl+2"))
-        act_nav_char.triggered.connect(lambda: self._switch_page("character"))
-        self.addAction(act_nav_char)
-
-        act_nav_map = QAction(self)
-        act_nav_map.setShortcut(QKeySequence("Ctrl+3"))
-        act_nav_map.triggered.connect(lambda: self._switch_page("map"))
-        self.addAction(act_nav_map)
-
-        act_nav_pw = QAction(self)
-        act_nav_pw.setShortcut(QKeySequence("Ctrl+4"))
-        act_nav_pw.triggered.connect(lambda: self._switch_page("player_world"))
-        self.addAction(act_nav_pw)
+        # Keyboard shortcuts
+        shortcuts = [
+            ("Ctrl+1", "inventory"),
+            ("Ctrl+2", "map"),
+            ("Ctrl+3", "character"),
+            ("Ctrl+4", "player_world"),
+        ]
+        for key, page in shortcuts:
+            act = QAction(self)
+            act.setShortcut(QKeySequence(key))
+            act.triggered.connect(lambda _, p=page: self._switch_page(p))
+            self.addAction(act)
 
     def _init_menu(self):
         menubar = self.menuBar()
@@ -396,11 +214,10 @@ class MainWindow(QMainWindow):
         # Edit menu
         menu_edit = menubar.addMenu("Bearbeiten")
 
-        act_toggle_catalog = QAction("Item-Katalog ein-/ausblenden", self)
-        act_toggle_catalog.setShortcut(QKeySequence("F2"))
-        act_toggle_catalog.triggered.connect(self._toggle_catalog)
-        menu_edit.addAction(act_toggle_catalog)
-        self.act_toggle_catalog = act_toggle_catalog
+        self.act_toggle_catalog = QAction("Item-Katalog ein-/ausblenden", self)
+        self.act_toggle_catalog.setShortcut(QKeySequence("F2"))
+        self.act_toggle_catalog.triggered.connect(self._toggle_catalog)
+        menu_edit.addAction(self.act_toggle_catalog)
 
         menu_edit.addSeparator()
 
@@ -417,7 +234,7 @@ class MainWindow(QMainWindow):
         act_delete_preset.triggered.connect(self._delete_preset_dialog)
         self.menu_presets.addAction(act_delete_preset)
 
-        # Outfits / Sets Submenu
+        # Outfits Submenu
         self.menu_outfits = menu_edit.addMenu("Outfits / Kleidungssets")
         self.act_move_clothing_to_bp = QAction("Vorherige Kleidung in Rucksack verschieben", self)
         self.act_move_clothing_to_bp.setCheckable(True)
@@ -440,10 +257,10 @@ class MainWindow(QMainWindow):
         menu_edit.addAction(act_reload)
 
     def _connect_signals(self):
-        self.scene.tab_changed.connect(self._on_scene_tab_changed)
+        self.scene.tab_changed.connect(lambda _: None)
         self.scene.status_message.connect(self.statusBar().showMessage)
-        self.scene.item_moved.connect(self._on_item_moved)
-        self.scene.item_deleted.connect(self._on_item_deleted)
+        self.scene.item_moved.connect(lambda _g, _s: self._update_title())
+        self.scene.item_deleted.connect(lambda _g: self._update_title())
         self.scene.request_outfit_menu.connect(self._show_outfit_menu)
         self.catalog_drawer.item_spawn_requested.connect(self.scene.spawn_item_auto)
         self.catalog_drawer.drawer_closed.connect(self._on_catalog_closed)
@@ -451,25 +268,21 @@ class MainWindow(QMainWindow):
         self.player_world_view.data_changed.connect(self._on_player_world_data_changed)
 
     def _switch_page(self, page_name: str):
+        mapping = {"inventory": 0, "map": 1, "character": 2, "player_world": 3}
+        idx = mapping.get(page_name, 0)
+        self.stack.setCurrentIndex(idx)
+        self.nav_bar.set_active_page(page_name)
+
         if page_name == "inventory":
-            self.stack.setCurrentIndex(0)
-            self.btn_nav_inventory.setChecked(True)
             self.view.fit_scene_in_view()
         elif page_name == "character":
-            self.stack.setCurrentIndex(1)
-            self.btn_nav_character.setChecked(True)
             self.character_view.update_selection_from_manager()
         elif page_name == "map":
-            self.stack.setCurrentIndex(2)
-            self.btn_nav_map.setChecked(True)
             self.map_view.fit_island_in_view()
         elif page_name == "player_world":
-            self.stack.setCurrentIndex(3)
-            self.btn_nav_player_world.setChecked(True)
             self.player_world_view.update_view_from_manager()
 
     def _on_camp_preview(self, camp: dict):
-        """Preview selection: user clicked a camp on the map. Savegame is NOT modified."""
         camp_name = camp.get("name", "Lager")
         cat = camp.get("category", "")
         self.statusBar().showMessage(
@@ -478,56 +291,42 @@ class MainWindow(QMainWindow):
         )
 
     def _on_spawn_point_committed(self, camp: dict):
-        """Actively commit and write the spawn coordinates directly to the savegame file on disk."""
         if not self.inventory_manager.current_filepath:
             QMessageBox.warning(self, "Kein Savegame geladen", "Bitte öffne zuerst ein Savegame (tHPsave.sav).")
             return
 
         x = float(camp.get("ingame_x", 0.0))
-        y_save = float(camp.get("ingame_z", 205.0) + 1.5)  # Altitude
-        z_save = float(camp.get("ingame_y", 0.0))          # North/South
+        y_save = float(camp.get("ingame_z", 205.0) + 1.5)
+        z_save = float(camp.get("ingame_y", 0.0))
 
-        # 1. Update ONLY coordinates in the loaded savegame
         self.inventory_manager.set_player_spawn(x=x, y=y_save, z=z_save)
 
-        # 2. Directly save to disk (overwrite savegame file)
         try:
             self.inventory_manager.save_file()
         except Exception as e:
             QMessageBox.critical(self, "Fehler beim Speichern", f"Spawnpunkt konnte nicht gespeichert werden:\n{e}")
             return
 
-        # 3. Re-read saved position from file
         pos = self.inventory_manager.player_position
         if pos:
-            # 4. Immediately move green player marker to the new camp coordinates
             self.map_view.set_player_marker_position(pos["x"], pos["z"])
 
-        # 5. Visual feedback on button (green for 2 seconds: '✓  Spawnpunkt gespeichert!')
         self.map_view.show_spawn_confirmed()
-
-        # 6. Status bar & title update
         self._update_title()
         camp_name = camp.get("name", "Lager")
-        self.statusBar().showMessage(
-            f"✓ Spawnpunkt erfolgreich auf '{camp_name}' gespeichert.",
-            5000
-        )
-
-    def _on_camp_selected(self, camp: dict):
-        self._on_camp_preview(camp)
+        self.statusBar().showMessage(f"✓ Spawnpunkt erfolgreich auf '{camp_name}' gespeichert.", 5000)
 
     def _on_map_fog_mode_selected(self, mode: str):
         self.inventory_manager.set_fog_mode(mode)
         self.player_world_view.update_view_from_manager()
         self.map_view.set_fog_mode(mode)
         self._update_title()
-        if mode == "island":
-            self.statusBar().showMessage("🏝 Insel-Modus aktiviert: 100% organische Land-Aufdeckung ohne Kanten.", 4000)
-        elif mode == "box":
-            self.statusBar().showMessage("📦 Voll-Raster-Modus aktiviert: 64x64 Box (alle 4096 Zellen aufgedeckt).", 4000)
-        elif mode == "reset":
-            self.statusBar().showMessage("🌫 Nebel-Modus aktiviert: Karte auf 0% zurückgesetzt.", 4000)
+        messages = {
+            "island": "🏝 Insel-Modus aktiviert: 100% organische Land-Aufdeckung ohne Kanten.",
+            "box": "📦 Voll-Raster-Modus aktiviert: 64x64 Box (alle 4096 Zellen aufgedeckt).",
+            "reset": "🌫 Nebel-Modus aktiviert: Karte auf 0% zurückgesetzt.",
+        }
+        self.statusBar().showMessage(messages.get(mode, f"Nebel-Modus: {mode}"), 4000)
 
     def _on_map_reveal_all(self):
         self._on_map_fog_mode_selected("island")
@@ -551,9 +350,6 @@ class MainWindow(QMainWindow):
         self.btn_edge_toggle.setText("◀\n\nK\nA\nT\nA\nL\nO\nG")
         self.view.fit_scene_in_view()
 
-    def _on_scene_tab_changed(self, tab: str):
-        pass
-
     @property
     def spn_tokens(self) -> QSpinBox:
         return self.player_world_view.spn_tokens
@@ -575,28 +371,6 @@ class MainWindow(QMainWindow):
         self.map_view.set_fog_mode(mode)
         self._update_title()
 
-    def _on_tokens_changed(self, val: int):
-        self.inventory_manager.tokens = val
-        self._update_title()
-
-    def _on_xp_changed(self, val: float):
-        self.inventory_manager.xp = val
-        self._update_title()
-
-    def _on_health_changed(self, val: float):
-        self.inventory_manager.player_health = val
-        self._update_title()
-
-    def _on_rocks_changed(self, val: int):
-        self.inventory_manager.rocks = val
-        self._update_title()
-
-    def _on_item_moved(self, guid: str, new_slot_id: int):
-        self._update_title()
-
-    def _on_item_deleted(self, guid: str):
-        self._update_title()
-
     def _update_title(self):
         filename = self.inventory_manager.current_filepath.name if self.inventory_manager.current_filepath else "Unbenannt"
         mod = " *" if self.inventory_manager.is_modified else ""
@@ -613,14 +387,12 @@ class MainWindow(QMainWindow):
             self.character_view.set_selected_avatar(self.inventory_manager.avatar)
             self._update_title()
 
-            # Update map view with current player position / closest camp
             pos = self.inventory_manager.player_position
             if pos:
                 self.map_view.set_active_camp_by_coordinates(pos["x"], pos["z"])
             else:
                 self.map_view.clear_player_marker()
 
-            # Sync map view fog mode
             fog_mode = self.inventory_manager.get_active_fog_mode()
             self.map_view.set_fog_mode(fog_mode)
 
@@ -663,6 +435,7 @@ class MainWindow(QMainWindow):
             return
         try:
             saved_path = self.inventory_manager.save_file()
+            self._update_header_stats()
             self._update_title()
             self.statusBar().showMessage(f"✓ Erfolgreich gespeichert: {saved_path} (Backup erstellt)", 5000)
             QMessageBox.information(
@@ -684,6 +457,7 @@ class MainWindow(QMainWindow):
         if path:
             try:
                 saved_path = self.inventory_manager.save_file(target_path=path)
+                self._update_header_stats()
                 self._update_title()
                 self.statusBar().showMessage(f"✓ Gespeichert unter: {saved_path}", 5000)
             except Exception as e:
@@ -694,25 +468,20 @@ class MainWindow(QMainWindow):
             self._load_savegame(self.inventory_manager.current_filepath)
 
     def _clear_entire_inventory(self):
-        """Prompt user with safety question and clear all items from inventory upon confirmation."""
-        reply = QMessageBox.question(
+        prompt_clear_inventory(
             self,
-            "Inventar leeren",
-            "Möchtest du wirklich alle Items aus Ausrüstung, Kleidung und Rucksack unwiderruflich löschen?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No
+            self.inventory_manager,
+            on_confirmed=lambda: (
+                self.scene.refresh_items(),
+                self._update_title(),
+                self.statusBar().showMessage("✓ Gesamtes Inventar wurde geleert.", 4000)
+            )
         )
-        if reply == QMessageBox.StandardButton.Yes:
-            self.inventory_manager.clear_inventory()
-            self.scene.refresh_items()
-            self._update_title()
-            self.statusBar().showMessage("✓ Gesamtes Inventar wurde geleert.", 4000)
 
     def _show_header_presets_menu(self):
-        """Display popup menu for Presets under the header button."""
         menu = QMenu(self)
         load_menu = menu.addMenu("Preset laden")
-        self._populate_preset_menu(load_menu)
+        populate_preset_menu(load_menu, self.inventory_manager, self._load_preset)
 
         act_save = menu.addAction("Aktuelles Layout als Preset speichern...")
         act_save.triggered.connect(self._save_preset_dialog)
@@ -724,89 +493,35 @@ class MainWindow(QMainWindow):
         menu.exec(btn_pos)
 
     def _update_presets_menu(self):
-        """Refresh the 'Preset laden' submenu in the main menubar."""
-        self._populate_preset_menu(self.menu_load_preset)
-
-    def _populate_preset_menu(self, menu: QMenu):
-        """Populate a given QMenu with available presets from presets.json."""
-        menu.clear()
-        presets = self.inventory_manager.get_presets()
-        if not presets:
-            act_none = menu.addAction("Keine Presets vorhanden")
-            act_none.setEnabled(False)
-        else:
-            for preset_name in sorted(presets.keys()):
-                desc = presets[preset_name].get("description", "")
-                action_text = f"{preset_name}  ({desc})" if desc else preset_name
-                act = menu.addAction(action_text)
-                act.triggered.connect(lambda checked=False, name=preset_name: self._load_preset(name))
+        populate_preset_menu(self.menu_load_preset, self.inventory_manager, self._load_preset)
 
     def _load_preset(self, name: str):
-        """Confirm and load a preset into inventory."""
-        reply = QMessageBox.question(
+        prompt_load_preset(
             self,
-            "Preset laden",
-            f"Möchtest du das Preset '{name}' laden?\n\nDas aktuelle Inventar wird dadurch ersetzt.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No
+            self.inventory_manager,
+            name,
+            on_success=lambda n: (
+                self.scene.refresh_items(),
+                self._update_title(),
+                self.statusBar().showMessage(f"✓ Preset '{n}' erfolgreich geladen ({len(self.inventory_manager.items)} Items).", 4000)
+            )
         )
-        if reply == QMessageBox.StandardButton.Yes:
-            if self.inventory_manager.load_preset(name):
-                self.scene.refresh_items()
-                self._update_title()
-                self.statusBar().showMessage(f"✓ Preset '{name}' erfolgreich geladen ({len(self.inventory_manager.items)} Items).", 4000)
-            else:
-                QMessageBox.warning(self, "Fehler", f"Preset '{name}' konnte nicht geladen werden.")
 
     def _save_preset_dialog(self):
-        """Prompt for a preset name and save the current inventory layout."""
-        name, ok = QInputDialog.getText(
+        prompt_save_preset(
             self,
-            "Preset speichern",
-            "Gib einen Namen für das Preset ein:\n(z. B. 'Sniper Loadout', 'Bogen-Jagd', 'Volle Kampfausrüstung')"
+            self.inventory_manager,
+            on_success=lambda n: self.statusBar().showMessage(f"✓ Preset '{n}' erfolgreich gespeichert.", 4000)
         )
-        if ok and name.strip():
-            preset_name = name.strip()
-            count = len(self.inventory_manager.items)
-            desc = f"{count} Items"
-            if self.inventory_manager.save_preset(preset_name, desc):
-                self.statusBar().showMessage(f"✓ Preset '{preset_name}' erfolgreich gespeichert.", 4000)
-                QMessageBox.information(
-                    self,
-                    "Preset gespeichert",
-                    f"Das Preset '{preset_name}' ({count} Items) wurde erfolgreich gespeichert."
-                )
 
     def _delete_preset_dialog(self):
-        """Prompt to pick and delete a preset."""
-        presets = self.inventory_manager.get_presets()
-        if not presets:
-            QMessageBox.information(self, "Preset löschen", "Es sind keine Presets zum Löschen vorhanden.")
-            return
-
-        names = sorted(presets.keys())
-        item, ok = QInputDialog.getItem(
+        prompt_delete_preset(
             self,
-            "Preset löschen",
-            "Wähle ein Preset zum Löschen aus:",
-            names,
-            0,
-            False
+            self.inventory_manager,
+            on_success=lambda n: self.statusBar().showMessage(f"✓ Preset '{n}' gelöscht.", 4000)
         )
-        if ok and item:
-            reply = QMessageBox.question(
-                self,
-                "Preset löschen bestätigen",
-                f"Möchtest du das Preset '{item}' wirklich unwiderruflich löschen?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No
-            )
-            if reply == QMessageBox.StandardButton.Yes:
-                if self.inventory_manager.delete_preset(item):
-                    self.statusBar().showMessage(f"✓ Preset '{item}' gelöscht.", 4000)
 
     def _apply_clothing_set(self, set_name: str):
-        """Apply a complete clothing set to the 6 clothing slots."""
         if self.scene.active_tab != "clothing":
             self.scene.switch_tab("clothing")
 
@@ -820,7 +535,6 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"✓ Outfit '{set_name}' ({len(equipped)} Teile) angelegt.", 4000)
 
     def _update_menubar_outfits_menu(self):
-        """Populate the menubar Outfits menu with visual set preview rows."""
         self.menu_outfits.clear()
         active_set = self.inventory_manager.get_active_clothing_set()
         for set_key, set_def in CLOTHING_SETS.items():
@@ -839,7 +553,6 @@ class MainWindow(QMainWindow):
         self.menu_outfits.addAction(self.act_move_clothing_to_bp)
 
     def _show_outfit_menu(self, scene_pos: QPointF):
-        """Popup the visual 1-click outfit selection menu with in-game icon previews at scene coordinate."""
         active_set = self.inventory_manager.get_active_clothing_set()
         move_to_bp = self.act_move_clothing_to_bp.isChecked() if hasattr(self, "act_move_clothing_to_bp") else True
 

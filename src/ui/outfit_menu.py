@@ -4,11 +4,10 @@ Renders each clothing set with its authentic in-game item preview icons, name, p
 and an integrated backpack displacement toggle.
 """
 from typing import Callable, Optional
-from PyQt6.QtCore import QPointF, Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (
     QCheckBox,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QMenu,

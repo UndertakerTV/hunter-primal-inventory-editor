@@ -74,6 +74,10 @@ class SlotGraphicsItem(QGraphicsRectItem):
         cats_str = ", ".join(self.allowed_categories) if self.allowed_categories != ["all"] else "Alle Items"
         self.setToolTip(f"Slot {self.slot_id}: {self.name_de}\nErlaubt: {cats_str}")
 
+    @property
+    def slot_def(self) -> Dict[str, Any]:
+        return self.slot_data
+
     def set_drop_highlight(self, is_valid: bool, active: bool = True):
         """Highlight slot during drag: green if allowed, red if disallowed."""
         if not active:

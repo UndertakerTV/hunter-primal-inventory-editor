@@ -2,10 +2,24 @@
 Configuration constants and paths for hunter-Primal-Inventory-Editor.
 """
 from pathlib import Path
+import sys
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
-ASSETS_DIR = BASE_DIR / "assets"
+
+def resource_path(relative_path: str | Path) -> Path:
+    """
+    Resolve absolute path to a resource file/folder.
+    Supports both normal development mode and PyInstaller frozen executables (sys._MEIPASS).
+    """
+    if hasattr(sys, "_MEIPASS"):
+        base_dir = Path(sys._MEIPASS)
+    else:
+        base_dir = Path(__file__).resolve().parent.parent
+    return (base_dir / relative_path).resolve()
+
+
+BASE_DIR = resource_path("")
+DATA_DIR = resource_path("data")
+ASSETS_DIR = resource_path("assets")
 IMAGES_DIR = ASSETS_DIR / "images"
 ICONS_DIR = ASSETS_DIR / "icons"
 ITEMS_DIR = ASSETS_DIR / "items"
@@ -14,6 +28,7 @@ CHARACTERS_DIR = ASSETS_DIR / "characters"
 MAP_DIR = ASSETS_DIR / "map"
 MAP_IMAGE_PATH = MAP_DIR / "world_map.png"
 MAP_ICONS_DIR = MAP_DIR / "icons"
+APP_ICON_PATH = resource_path("assets/icons/app_icon.ico")
 
 ITEMS_DB_PATH = DATA_DIR / "items_db.json"
 SLOT_DEFINITIONS_PATH = DATA_DIR / "slot_definitions.json"
@@ -154,16 +169,114 @@ COLOR_INVALID_DROP = "#E74C3C"    # Danger red
 COLOR_HOVER_DROP = "#5DADE2"      # Tactical blue
 COLOR_ACCENT_RED = "#C0392B"
 
-def find_steam_savegame() -> Path | None:
-    """Attempt to auto-detect the user's theHunter: Primal savegame path."""
-    steam_path = Path("C:/Program Files (x86)/Steam/userdata")
-    if not steam_path.exists():
+def get_steam_userdata_dirs() -> list[Path]:
+    """Find all potential Steam userdata directory paths."""
+    candidates: list[Path] = []
+
+    # 1. Primary check: Windows Registry
+    if sys.platform == "win32":
+        try:
+            import winreg
+            for root_key in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+                for subkey in (r"Software\Valve\Steam", r"SOFTWARE\WOW6432Node\Valve\Steam"):
+                    try:
+                        with winreg.OpenKey(root_key, subkey) as key:
+                            for val_name in ("SteamPath", "InstallPath"):
+                                try:
+                                    val, _ = winreg.QueryValueEx(key, val_name)
+                                    if val:
+                                        p = Path(val) / "userdata"
+                                        if p.is_dir() and p not in candidates:
+                                            candidates.append(p)
+                                except OSError:
+                                    pass
+                    except OSError:
+                        pass
+        except Exception:
+            pass
+
+    # 2. Fallback search across standard directories and drives
+    standard_paths = [
+        Path("C:/Program Files (x86)/Steam/userdata"),
+        Path("C:/Program Files/Steam/userdata"),
+        Path("D:/Steam/userdata"),
+        Path("E:/Steam/userdata"),
+        Path("F:/Steam/userdata"),
+    ]
+    for p in standard_paths:
+        if p.is_dir() and p not in candidates:
+            candidates.append(p)
+
+    return candidates
+
+
+def get_active_steam_user() -> int | None:
+    """
+    Attempt to read the currently active Steam user ID from the Windows Registry:
+    HKEY_CURRENT_USER\\Software\\Valve\\Steam\\ActiveProcess (Wert: ActiveUser).
+    Returns the integer account ID if logged in (> 0), or None.
+    """
+    if sys.platform != "win32":
         return None
-    
-    matches = list(steam_path.glob("*/322920/remote/tHPsave.sav"))
-    if matches:
-        return matches[0]
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam\ActiveProcess") as key:
+            val, _ = winreg.QueryValueEx(key, "ActiveUser")
+            if isinstance(val, int) and val > 0:
+                return val
+    except Exception:
+        pass
     return None
+
+
+def find_all_steam_savegames(custom_userdata_path: Path | str | None = None) -> list[Path]:
+    """
+    Find all theHunter: Primal tHPsave.sav files across Steam userdata folders.
+    Pattern: Steam\\userdata\\<Steam-ID>\\322920\\remote\\tHPsave.sav
+    Returns a list of unique savegame paths sorted newest first.
+    """
+    savegames: list[Path] = []
+    seen = set()
+
+    if custom_userdata_path:
+        dirs = [Path(custom_userdata_path)]
+    else:
+        dirs = get_steam_userdata_dirs()
+
+    for udir in dirs:
+        if not udir.is_dir():
+            continue
+        for save_file in udir.glob("*/322920/remote/tHPsave.sav"):
+            resolved = save_file.resolve()
+            if resolved not in seen and save_file.is_file():
+                seen.add(resolved)
+                savegames.append(save_file)
+
+    savegames.sort(key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True)
+    return savegames
+
+
+def find_steam_savegame(custom_userdata_path: Path | str | None = None) -> Path | None:
+    """
+    Attempt to auto-detect the user's theHunter: Primal savegame path.
+    1. If 1 save exists: load directly.
+    2. If MULTIPLE saves exist:
+       a) Primary: match the currently logged in Steam user via Windows Registry (ActiveUser).
+       b) Fallback: return the most recently modified savegame.
+    """
+    savegames = find_all_steam_savegames(custom_userdata_path)
+    if not savegames:
+        return None
+    if len(savegames) == 1:
+        return savegames[0]
+
+    active_user = get_active_steam_user()
+    if active_user:
+        for s in savegames:
+            if s.parent.parent.parent.name == str(active_user):
+                return s
+
+    return savegames[0]
 
 # Fog of War ("world_map") presets:
 # 1. 100% Organisch aufgedeckte Insel (512 Bytes, kalibriert nach 'alle Items und Ganze Karte.txt', alle Lücken gefüllt, inkl. Rand-Lager):

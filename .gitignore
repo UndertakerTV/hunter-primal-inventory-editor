@@ -1,0 +1,14 @@
+# Python bytecode and cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# PyInstaller build outputs & release packages
+build/
+dist/
+*.zip
+
+# Local scratch & backup files
+scratch/
+*.bak

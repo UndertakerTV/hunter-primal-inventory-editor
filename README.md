@@ -212,9 +212,14 @@ In *theHunter: Primal* wird jedem Ausrüstungs- und Kleidungsplatz im Savegame e
 
 ## Installation & Start
 
-### Voraussetzungen
+### Option A: Portable Standalone-EXE (ohne Python)
+1. Lade das aktuelle Release-Archiv **[`theHunter_Primal_Inventory_Editor_v1.0.0.zip`](https://github.com/UndertakerTV/hunter-primal-inventory-editor/releases)** herunter.
+2. Entpacke das ZIP-Archiv an einen beliebigen Ort.
+3. Starte **`theHunter_Primal_Editor.exe`** – es wird keine Python-Installation benötigt.
+
+### Option B: Aus dem Quellcode starten
 - Python 3.10 oder neuer
-- PyQt6
+- PyQt6 & Pillow
 
 ```bash
 # Repository klonen oder herunterladen
@@ -223,26 +228,32 @@ cd hunter-primal-inventory-editor
 
 # Abhängigkeiten installieren
 pip install -r requirements.txt
-```
 
-### Starten der Anwendung
-```bash
+# Anwendung starten
 python main.py
 ```
 
+### Standalone-EXE selbst kompilieren (PyInstaller)
+```bash
+pip install pyinstaller
+python build_exe.py
+```
+Erzeugt automatisch den portablen Build unter `dist/theHunter_Primal_Editor/` sowie das fertige Release-Archiv `theHunter_Primal_Inventory_Editor_v1.0.0.zip`.
+
 ### Tests ausführen
 ```bash
-python tests/test_editor.py
+pytest
 ```
 
 ---
 
-## Savegame-Sicherheit & Backup-System
+## Savegame-Sicherheit, Multi-User-Erkennung & Backup-System
 
 Der Editor wurde mit Fokus auf maximale Datensicherheit und Integrität entwickelt:
-1. **Automatischer Steam-Pfad**:
-   Der Editor sucht standardmäßig unter:
-   `...\Steam\userdata\[DEINE_ID]\322920\remote\tHPsave.sav`
+1. **Automatische Multi-User Steam-Save-Erkennung**:
+   - Der Editor durchsucht automatisch `Steam\userdata\<Steam-ID>\322920\remote\tHPsave.sav`.
+   - **Einzelner Account**: Wird direkt beim Programmstart geladen.
+   - **Mehrere Steam-Accounts**: Der Editor ermittelt primär den aktuell angemeldeten Steam-Nutzer über die Windows Registry (`HKEY_CURRENT_USER\Software\Valve\Steam\ActiveProcess` -> `ActiveUser`). Ist kein eindeutiger aktiver Account erkennbar, öffnet sich ein komfortabler **Auswahldialog** mit allen gefundenen Steam-IDs und dem jeweiligen letzten Speicherdatum.
 2. **Automatisches & Manuelles Sicherheits-Backup**:
    - Beim Klick auf *Speichern* wird automatisch eine Kopie im Format:
      `tHPsave.sav.bak_YYYYMMDD_HHMMSS`

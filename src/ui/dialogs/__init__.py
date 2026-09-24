@@ -8,6 +8,10 @@ from .preset_dialogs import (
     prompt_load_preset,
     prompt_save_preset,
 )
+from .steam_user_dialog import (
+    SteamUserSelectionDialog,
+    prompt_select_steam_save,
+)
 
 __all__ = [
     "prompt_save_preset",
@@ -15,4 +19,6 @@ __all__ = [
     "prompt_load_preset",
     "populate_preset_menu",
     "prompt_clear_inventory",
+    "SteamUserSelectionDialog",
+    "prompt_select_steam_save",
 ]

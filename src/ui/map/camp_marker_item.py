@@ -9,7 +9,7 @@ from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap, QRadialGradient
 from PyQt6.QtWidgets import QGraphicsItem, QToolTip
 
-from ...config import MAP_ICONS_DIR
+from ...config import MAP_ICONS_DIR, resource_path
 
 CATEGORY_COLORS: Dict[str, str] = {
     "crown": "#E5A93C",       # Gold
@@ -35,8 +35,9 @@ class CampMarkerItem(QGraphicsItem):
         self.is_hovered: bool = False
         self._pulse_phase: float = 0.0
 
-        icon_path = Path(self.camp.get("icon", ""))
-        if not icon_path.exists():
+        icon_rel = self.camp.get("icon", "")
+        icon_path = resource_path(icon_rel) if icon_rel else Path("")
+        if not icon_rel or not icon_path.exists():
             icon_path = MAP_ICONS_DIR / f"{self.camp.get('category_id', 'crown')}.png"
 
         if icon_path.exists():

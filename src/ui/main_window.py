@@ -20,12 +20,17 @@ from PyQt6.QtWidgets import (
     QWidget,
     QWidgetAction,
 )
+from PyQt6.QtGui import QIcon
 
 from ..config import (
+    APP_ICON_PATH,
     CLOTHING_SETS,
     DEFAULT_WINDOW_HEIGHT,
     DEFAULT_WINDOW_WIDTH,
+    find_all_steam_savegames,
     find_steam_savegame,
+    get_active_steam_user,
+    resource_path,
 )
 from ..core.inventory_manager import InventoryManager
 from .canvas_scene import CanvasScene
@@ -37,6 +42,7 @@ from .dialogs import (
     prompt_delete_preset,
     prompt_load_preset,
     prompt_save_preset,
+    prompt_select_steam_save,
 )
 from .item_catalog_drawer import ItemCatalogDrawer
 from .map_view import MapView
@@ -69,6 +75,9 @@ class MainWindow(QMainWindow):
         self.resize(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT)
         self.setStyleSheet(DARK_STYLESHEET)
 
+        if APP_ICON_PATH.exists():
+            self.setWindowIcon(QIcon(str(APP_ICON_PATH)))
+
         self.inventory_manager = InventoryManager()
 
         self.scene = CanvasScene(self.inventory_manager, self)
@@ -78,11 +87,34 @@ class MainWindow(QMainWindow):
         self._init_menu()
         self._connect_signals()
 
-        steam_save = find_steam_savegame()
-        if steam_save and steam_save.exists():
-            self._load_savegame(steam_save)
+        initial_save = self._resolve_initial_savegame()
+        if initial_save and initial_save.exists():
+            self._load_savegame(initial_save)
         else:
             self.statusBar().showMessage("Bereit. Öffne eine tHPsave.sav Datei über Datei -> Öffnen...")
+
+    def _resolve_initial_savegame(self) -> Path | None:
+        """
+        Locate the savegame to load on startup:
+        1. If 1 savegame exists under Steam userdata: return it directly.
+        2. If MULTIPLE exist:
+           a) Primary: match the currently logged in Steam user via Windows Registry (ActiveUser).
+           b) Fallback: if active user is unclear or not found, prompt the user with a selection dialog.
+        """
+        savegames = find_all_steam_savegames()
+        if not savegames:
+            return None
+        if len(savegames) == 1:
+            return savegames[0]
+
+        active_user = get_active_steam_user()
+        if active_user:
+            match = next((s for s in savegames if s.parent.parent.parent.name == str(active_user)), None)
+            if match:
+                return match
+
+        # If active user is unclear or Steam is offline, present a selection dialog
+        return prompt_select_steam_save(savegames, parent=self)
 
     def _init_ui(self):
         central_widget = QWidget(self)

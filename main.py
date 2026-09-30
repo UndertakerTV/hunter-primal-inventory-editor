@@ -21,6 +21,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 from src.config import APP_ICON_PATH, resource_path
 from src.ui.main_window import MainWindow
+from src.utils.window_utils import enable_dark_title_bar, setup_dark_theme
 
 
 def main():
@@ -28,12 +29,16 @@ def main():
     app.setApplicationName("theHunter: Primal Inventory Editor")
     app.setOrganizationName("PrimalTools")
 
+    # Force dark theme, palette, stylesheet, and DWM titlebar filter globally
+    setup_dark_theme(app)
+
     icon_path = resource_path("assets/icons/app_icon.ico")
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
 
     window = MainWindow()
     window.show()
+    enable_dark_title_bar(window)
 
     # Optional CLI flag for automated smoke testing of the packaged executable
     if "--smoke-test" in sys.argv:

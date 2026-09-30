@@ -171,22 +171,14 @@ class SlotGraphicsItem(QGraphicsRectItem):
             # Never upscale beyond native resolution (scale <= 1.0) to prevent blurriness/matschig rendering.
             # If smaller than slot, render at native 1.0 scale. If larger, downscale with SmoothTransformation.
             scale = min(1.0, avail_w / pw, avail_h / ph)
-            draw_w = round(pw * scale)
-            draw_h = round(ph * scale)
+            draw_w = pw * scale
+            draw_h = ph * scale
 
             draw_x = rect.x() + (rect.width() - draw_w) / 2.0
             draw_y = rect.y() + (rect.height() - draw_h) / 2.0
+            target_rect = QRectF(draw_x, draw_y, draw_w, draw_h)
 
-            if scale < 1.0:
-                scaled_pix = pix.scaled(
-                    int(draw_w),
-                    int(draw_h),
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation
-                )
-                painter.drawPixmap(QPointF(draw_x, draw_y), scaled_pix)
-            else:
-                painter.drawPixmap(QPointF(draw_x, draw_y), pix)
+            painter.drawPixmap(target_rect, pix, QRectF(0.0, 0.0, pw, ph))
             painter.restore()
         else:
             self._paint_vector_fallback(painter, rect)

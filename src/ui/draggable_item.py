@@ -117,8 +117,8 @@ class DraggableItem(QGraphicsItem):
         self.setToolTip(tip)
 
     def paint(self, painter: QPainter, option, widget=None):
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
 
         # Restrict painting to backpack viewport when resting in Slot 1
         if not self.is_dragging and self.inv_item.slot == 1:
@@ -145,8 +145,8 @@ class DraggableItem(QGraphicsItem):
         # Draw actual Item Pixmap from assets/items/
         pixmap = get_item_pixmap(self.inv_item.item_id)
         if pixmap and not pixmap.isNull():
-            pm_w = pixmap.width()
-            pm_h = pixmap.height()
+            pm_w = float(pixmap.width())
+            pm_h = float(pixmap.height())
             ar = pm_w / pm_h if pm_h > 0 else 1.0
 
             # Proportional scaling:
@@ -160,22 +160,32 @@ class DraggableItem(QGraphicsItem):
                 target_w = rect.width() * fill_ratio
                 target_h = rect.height() * fill_ratio
             elif ar > 1.8:
-                target_w = min(rect.width() * 0.70, rect.width() - 20)
-                target_h = rect.height() * 0.70
+                target_w = max(4.0, min(rect.width() * 0.70, rect.width() - 20.0))
+                target_h = max(4.0, rect.height() * 0.70)
             else:
                 fill_ratio = 0.84
                 target_w = rect.width() * fill_ratio
                 target_h = rect.height() * fill_ratio
 
-            scaled_pm = pixmap.scaled(
-                int(round(target_w)),
-                int(round(target_h)),
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation
-            )
-            px = rect.x() + (rect.width() - scaled_pm.width()) / 2.0
-            py = rect.y() + (rect.height() - scaled_pm.height()) / 2.0
-            painter.drawPixmap(int(round(px)), int(round(py)), scaled_pm)
+            # Calculate exact destination bounding box preserving aspect ratio (KeepAspectRatio)
+            if ar > (target_w / target_h):
+                draw_w = target_w
+                draw_h = target_w / ar
+            else:
+                draw_h = target_h
+                draw_w = target_h * ar
+
+            draw_x = rect.x() + (rect.width() - draw_w) / 2.0
+            draw_y = rect.y() + (rect.height() - draw_h) / 2.0
+            target_rect = QRectF(draw_x, draw_y, draw_w, draw_h)
+
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+            # Draw original full-resolution pixmap directly into target_rect with SmoothPixmapTransform.
+            # This samples the uncompressed original image at native viewport resolution,
+            # ensuring razor-sharp clarity without lossy intermediate downsampling.
+            painter.drawPixmap(target_rect, pixmap, QRectF(0.0, 0.0, pm_w, pm_h))
         else:
             # Fallback text if no image exists
             painter.setPen(QColor(240, 240, 240))

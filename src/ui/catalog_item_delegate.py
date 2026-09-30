@@ -8,6 +8,7 @@ from PyQt6.QtGui import (
     QBrush,
     QColor,
     QFont,
+    QFontMetrics,
     QPainter,
     QPen,
 )
@@ -18,15 +19,21 @@ from PyQt6.QtWidgets import (
 
 from .draggable_item import get_item_pixmap
 
+TILE_WIDTH = 214
+TILE_HEIGHT = 126
+
+BOX_WIDTH = 196
+BOX_HEIGHT = 70
+
 
 class CatalogItemDelegate(QStyledItemDelegate):
-    """Custom delegate to render compact 2-column grid item card."""
+    """Custom delegate to render enlarged 2-column grid item card."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
 
     def sizeHint(self, option, index) -> QSize:
-        return QSize(130, 86)
+        return QSize(TILE_WIDTH, TILE_HEIGHT)
 
     def paint(self, painter: QPainter, option, index):
         painter.save()
@@ -37,51 +44,46 @@ class CatalogItemDelegate(QStyledItemDelegate):
         is_selected = bool(option.state & QStyle.StateFlag.State_Selected)
         is_hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
 
-        # 1. Tile Container Background & Border (#1B1E23 with #2B313C)
+        # 1. Tile Container Background & Border (#161B22 / #1A1F26 with #2B313C)
+        # Hover effect: subtle cyan glow (#38BDF8) and slightly brightened background (#22272E)
         if is_selected:
-            bg_color = QColor(34, 51, 72, 245)
-            border_color = QColor(93, 173, 226, 230)
+            bg_color = QColor("#1E2A38")
+            border_color = QColor("#38BDF8")
+            border_width = 1.5
         elif is_hovered:
-            bg_color = QColor(37, 44, 55, 230)
-            border_color = QColor(76, 89, 109, 200)
+            bg_color = QColor("#22272E")
+            border_color = QColor("#38BDF8")
+            border_width = 1.5
         else:
-            bg_color = QColor(27, 30, 35, 215)
-            border_color = QColor(43, 49, 60, 180)
+            bg_color = QColor("#161B22")
+            border_color = QColor("#2B313C")
+            border_width = 1.0
 
-        card_rect = rect.adjusted(2, 2, -2, -2)
+        card_rect = rect.adjusted(1, 1, -1, -1)
         painter.setBrush(QBrush(bg_color))
-        painter.setPen(QPen(border_color, 1.0))
-        painter.drawRoundedRect(card_rect, 4, 4)
+        painter.setPen(QPen(border_color, border_width))
+        painter.drawRoundedRect(card_rect, 6, 6)
 
-        # 2. Fixed Image Bounding Box (Upper area: 112x44 px, centered)
-        box_w = 112
-        box_h = 44
+        # 2. Fixed Image Bounding Box: ~190x70 px, centered horizontally in upper area
+        box_w = BOX_WIDTH
+        box_h = BOX_HEIGHT
         box_x = card_rect.x() + (card_rect.width() - box_w) // 2
-        box_y = card_rect.y() + 4
+        box_y = card_rect.y() + 6
         img_box = QRect(box_x, box_y, box_w, box_h)
 
         # Inset image background
-        painter.setBrush(QBrush(QColor(18, 21, 26, 230)))
-        painter.setPen(QPen(QColor(36, 41, 51, 160), 1.0))
-        painter.drawRoundedRect(img_box, 3, 3)
+        inset_bg = QColor("#0F1318") if is_hovered else QColor("#0D1117")
+        inset_border = QColor("#2A3340") if is_hovered else QColor("#21262D")
+        painter.setBrush(QBrush(inset_bg))
+        painter.setPen(QPen(inset_border, 1.0))
+        painter.drawRoundedRect(img_box, 4, 4)
 
         item_id = index.data(Qt.ItemDataRole.UserRole)
         category = index.data(Qt.ItemDataRole.UserRole + 1) or ""
         pixmap = get_item_pixmap(item_id) if item_id is not None else None
         if pixmap and not pixmap.isNull():
-            pm_w = pixmap.width()
-            pm_h = pixmap.height()
-            ar = pm_w / pm_h if pm_h > 0 else 1.0
-
-            if category == "weapon":
-                max_w = 88
-                max_h = 36
-            elif ar > 1.8:
-                max_w = 76
-                max_h = 32
-            else:
-                max_w = 68
-                max_h = 36
+            max_w = box_w - 6
+            max_h = box_h - 6
 
             scaled_pm = pixmap.scaled(
                 max_w,
@@ -93,20 +95,62 @@ class CatalogItemDelegate(QStyledItemDelegate):
             py = img_box.y() + (box_h - scaled_pm.height()) / 2.0
             painter.drawPixmap(int(round(px)), int(round(py)), scaled_pm)
 
-        # 3. Item Name
+        # 3. Item Name: >= 10 pt font size, fully visible without premature ellipsis
         name_de = index.data(Qt.ItemDataRole.DisplayRole) or ""
-        name_y = box_y + box_h + 3
-        painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
-        painter.setPen(QColor(236, 239, 244))
-        name_rect = QRect(card_rect.x() + 4, name_y, card_rect.width() - 8, 14)
-        elided_name = painter.fontMetrics().elidedText(name_de, Qt.TextElideMode.ElideRight, name_rect.width())
-        painter.drawText(name_rect, Qt.AlignmentFlag.AlignCenter, elided_name)
+        name_font = QFont("Segoe UI", 10, QFont.Weight.DemiBold)
+        painter.setFont(name_font)
+        name_color = QColor("#FFFFFF") if is_hovered else QColor("#E6EDF3")
+        painter.setPen(name_color)
+        name_y = box_y + box_h + 5
+        name_rect = QRect(card_rect.x() + 6, name_y, card_rect.width() - 12, 18)
+        fm = QFontMetrics(name_font)
+        elided_name = fm.elidedText(name_de, Qt.TextElideMode.ElideRight, name_rect.width())
+        painter.drawText(name_rect, Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter, elided_name)
 
-        # 4. Item ID
-        id_y = name_y + 14
-        painter.setFont(QFont("Segoe UI", 7))
-        painter.setPen(QColor(140, 155, 176))
-        id_rect = QRect(card_rect.x() + 4, id_y, card_rect.width() - 8, 13)
-        painter.drawText(id_rect, Qt.AlignmentFlag.AlignCenter, f"ID: {item_id}")
+        # 4. Item ID as subtle badge (e.g. "#1006") in the right lower corner
+        id_text = f"#{item_id}" if item_id is not None else ""
+        badge_font = QFont("Segoe UI", 8, QFont.Weight.Medium)
+        painter.setFont(badge_font)
+        badge_fm = QFontMetrics(badge_font)
+        text_w = badge_fm.horizontalAdvance(id_text)
+        badge_w = text_w + 10
+        badge_h = 16
+        badge_x = card_rect.right() - badge_w - 7
+        badge_y = card_rect.bottom() - badge_h - 5
+        badge_rect = QRect(badge_x, badge_y, badge_w, badge_h)
+
+        badge_bg = QColor("#2A3342") if is_hovered else QColor("#1B2028")
+        badge_border = QColor("#38BDF8") if is_hovered else QColor("#2D3540")
+        badge_text_color = QColor("#38BDF8") if is_hovered else QColor("#8B949E")
+
+        painter.setBrush(QBrush(badge_bg))
+        painter.setPen(QPen(badge_border, 1.0))
+        painter.drawRoundedRect(badge_rect, 3, 3)
+
+        painter.setPen(badge_text_color)
+        painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter, id_text)
+
+        # Category indicator on bottom left
+        cat_names = {
+            "weapon": "Waffe",
+            "ammo": "Munition",
+            "scope": "Optik",
+            "equipment": "Ausrüstung",
+            "consumable": "Verbrauchsgut",
+            "caller": "Lockmittel",
+            "shirt": "Oberteil",
+            "pants": "Hose",
+            "boots": "Schuhe",
+            "hat": "Hut",
+            "gloves": "Handschuhe",
+            "glasses": "Brille",
+        }
+        cat_label = cat_names.get(category, category.capitalize())
+        if cat_label:
+            cat_font = QFont("Segoe UI", 8)
+            painter.setFont(cat_font)
+            painter.setPen(QColor("#6E7681") if not is_hovered else QColor("#8B949E"))
+            cat_rect = QRect(card_rect.x() + 8, badge_y, badge_x - card_rect.x() - 12, badge_h)
+            painter.drawText(cat_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, cat_label)
 
         painter.restore()

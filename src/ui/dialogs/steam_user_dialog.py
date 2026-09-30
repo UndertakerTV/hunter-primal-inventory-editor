@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ...config import APP_ICON_PATH
+from ...utils.window_utils import enable_dark_title_bar
 
 DIALOG_STYLESHEET = """
 QDialog {
@@ -99,6 +100,10 @@ class SteamUserSelectionDialog(QDialog):
         self.setStyleSheet(DIALOG_STYLESHEET)
 
         self._init_ui()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        enable_dark_title_bar(self)
 
     def _init_ui(self):
         layout = QVBoxLayout(self)

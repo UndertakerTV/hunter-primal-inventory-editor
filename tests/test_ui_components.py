@@ -324,7 +324,8 @@ def test_image_quality_and_slot_fill():
 
     rifle_pm = get_item_pixmap(112)
     assert rifle_pm is not None and not rifle_pm.isNull()
-    assert rifle_pm.height() < 60
+    # Tight bounding box cropping removes empty vertical padding (ratio < 0.35)
+    assert rifle_pm.height() < rifle_pm.width() * 0.35
 
     inv_weapon = InventoryItem(
         guid="test-weapon-guid",
@@ -379,7 +380,8 @@ def test_item_catalog_drawer_and_spawning():
     delegate = drawer.list_widget.itemDelegate()
     sample_index = drawer.list_widget.model().index(0, 0)
     hint = delegate.sizeHint(None, sample_index)
-    assert 120 <= hint.width() <= 140 and 80 <= hint.height() <= 95
+    assert 460 <= drawer.width() <= 480
+    assert 210 <= hint.width() <= 220 and 120 <= hint.height() <= 130
     assert drawer.list_widget.viewMode() == QListView.ViewMode.IconMode
 
     assert window.btn_edge_toggle.text().startswith("◀")

@@ -58,7 +58,8 @@ def draw_ground_panel(
     # Ground icon
     if ground_pix and not ground_pix.isNull():
         painter.save()
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         gw = float(ground_pix.width())
         gh = float(ground_pix.height())
         gx = cx - gw / 2.0
@@ -121,7 +122,8 @@ def draw_equipment_panel(
     else:
         if doll_pix and not doll_pix.isNull():
             painter.save()
-            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
             painter.setOpacity(0.55)
             dw = float(doll_pix.width())
             dx = 680.0 - dw / 2.0

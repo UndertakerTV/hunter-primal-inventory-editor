@@ -26,8 +26,10 @@ from PyQt6.QtWidgets import (
 )
 
 from ..core.item_database import ItemDatabase
-from .catalog_item_delegate import CatalogItemDelegate
+from .catalog_item_delegate import CatalogItemDelegate, TILE_WIDTH, TILE_HEIGHT
 from .draggable_item import get_item_pixmap
+
+DRAWER_WIDTH = 480
 
 CATEGORY_DISPLAY_NAMES: Dict[str, str] = {
     "weapon": "Waffe",
@@ -59,29 +61,29 @@ class CatalogListWidget(QListWidget):
         self.setViewMode(QListView.ViewMode.IconMode)
         self.setResizeMode(QListView.ResizeMode.Adjust)
         self.setMovement(QListView.Movement.Static)
-        self.setGridSize(QSize(138, 92))
-        self.setSpacing(4)
+        self.setGridSize(QSize(224, 134))
+        self.setSpacing(0)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setStyleSheet("""
             QListWidget {
-                background-color: #15181E;
+                background-color: #13161C;
                 border: none;
                 outline: none;
-                padding: 2px;
+                padding: 0px;
             }
             QScrollBar:vertical {
-                background: #15181E;
+                background: #13161C;
                 width: 8px;
                 margin: 0px;
             }
             QScrollBar::handle:vertical {
-                background: #2E3542;
+                background: #252B35;
                 border-radius: 4px;
                 min-height: 20px;
             }
             QScrollBar::handle:vertical:hover {
-                background: #455064;
+                background: #38BDF8;
             }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
                 height: 0px;
@@ -128,10 +130,12 @@ class CatalogListWidget(QListWidget):
             pm_w = pm.width()
             pm_h = pm.height()
             ar = pm_w / pm_h if pm_h > 0 else 1.0
-            if ar > 1.8 and category != "weapon":
-                drag_w, drag_h = 80, 42
+            if category == "weapon":
+                drag_w, drag_h = 160, 60
+            elif ar > 1.8:
+                drag_w, drag_h = 120, 50
             else:
-                drag_w, drag_h = 120, 60
+                drag_w, drag_h = 80, 60
             scaled = pm.scaled(
                 drag_w,
                 drag_h,
@@ -156,47 +160,47 @@ class ItemCatalogDrawer(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedWidth(310)
+        self.setFixedWidth(DRAWER_WIDTH)
         self.setObjectName("ItemCatalogDrawer")
         self.setStyleSheet("""
             QFrame#ItemCatalogDrawer {
-                background-color: #15181E;
-                border-left: 1px solid #2B313C;
+                background-color: #13161C;
+                border-left: 1px solid #232832;
             }
             QLabel {
                 color: #ECEFF4;
             }
             QLineEdit {
-                background-color: #1C2027;
+                background-color: #1A1F26;
                 color: #ECEFF4;
-                border: 1px solid #333B47;
+                border: 1px solid #2B313C;
                 border-radius: 4px;
-                padding: 6px 8px;
+                padding: 6px 10px;
                 font-family: 'Segoe UI';
                 font-size: 11px;
             }
             QLineEdit:focus {
-                border: 1px solid #5DADE2;
+                border: 1px solid #38BDF8;
             }
             QPushButton.chip {
-                background-color: #1E232B;
-                color: #9EABBC;
-                border: 1px solid #2D3542;
-                border-radius: 3px;
-                padding: 3px 4px;
+                background-color: #1A1F26;
+                color: #8C9BB0;
+                border: 1px solid #2B313C;
+                border-radius: 4px;
+                padding: 4px 6px;
                 font-family: 'Segoe UI';
                 font-size: 10px;
                 font-weight: bold;
             }
             QPushButton.chip:hover {
-                background-color: #28303B;
+                background-color: #22272E;
                 color: #ECEFF4;
-                border-color: #434E60;
+                border-color: #38BDF8;
             }
             QPushButton.chip:checked {
-                background-color: #2B3A4C;
-                color: #5DADE2;
-                border: 1px solid #5DADE2;
+                background-color: #1E2A38;
+                color: #38BDF8;
+                border: 1px solid #38BDF8;
             }
             QPushButton#btnCloseDrawer {
                 background-color: transparent;
@@ -345,7 +349,7 @@ class ItemCatalogDrawer(QFrame):
                     continue
 
             list_item = QListWidgetItem()
-            list_item.setSizeHint(QSize(130, 86))
+            list_item.setSizeHint(QSize(TILE_WIDTH, TILE_HEIGHT))
             list_item.setData(Qt.ItemDataRole.DisplayRole, name_de)
             list_item.setData(Qt.ItemDataRole.UserRole, item_id)
             list_item.setData(Qt.ItemDataRole.UserRole + 1, category)

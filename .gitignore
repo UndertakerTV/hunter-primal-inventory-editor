@@ -12,3 +12,5 @@ dist/
 # Local scratch & backup files
 scratch/
 *.bak
+backup_original/
+

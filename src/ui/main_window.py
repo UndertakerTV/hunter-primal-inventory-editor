@@ -33,6 +33,7 @@ from ..config import (
     resource_path,
 )
 from ..core.inventory_manager import InventoryManager
+from ..utils.window_utils import enable_dark_title_bar
 from .canvas_scene import CanvasScene
 from .canvas_view import CanvasView
 from .character_select_view import CharacterSelectView
@@ -63,6 +64,29 @@ QSpinBox, QDoubleSpinBox { background-color: #1F242C; color: #ECEFF4; border: 1p
 QPushButton { background-color: #252B35; color: #D8DEE9; border: 1px solid #3B4252; border-radius: 3px; padding: 4px 10px; font-family: 'Segoe UI'; }
 QPushButton:hover { background-color: #2E3642; border-color: #4C566A; }
 QPushButton:checked { background-color: #5A2020; color: #FF8080; border: 1px solid #C0392B; }
+
+/* Dialog & Message Box Styles */
+QMessageBox, QDialog {
+    background-color: #12151A;
+    color: #E0E6ED;
+}
+QMessageBox QLabel, QDialog QLabel {
+    color: #E0E6ED;
+}
+QMessageBox QPushButton, QDialog QPushButton {
+    background-color: #2B313C;
+    color: #FFFFFF;
+    border: 1px solid #35495E;
+    border-radius: 4px;
+    padding: 6px 16px;
+    min-width: 70px;
+}
+QMessageBox QPushButton:hover, QDialog QPushButton:hover {
+    background-color: #35495E;
+}
+QMessageBox QPushButton:pressed, QDialog QPushButton:pressed {
+    background-color: #1E232B;
+}
 """
 
 
@@ -613,3 +637,4 @@ class MainWindow(QMainWindow):
     def showEvent(self, event):
         super().showEvent(event)
         self.view.fit_scene_in_view()
+        enable_dark_title_bar(self)

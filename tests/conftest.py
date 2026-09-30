@@ -78,11 +78,13 @@ def create_temp_savegame(data: Optional[Dict[str, Any]] = None) -> Path:
 
 
 def get_headless_app():
-    """Ensure a headless QApplication instance is initialized."""
+    """Ensure a headless QApplication instance is initialized with dark theme."""
     from PyQt6.QtWidgets import QApplication
+    from src.utils.window_utils import setup_dark_theme
     app = QApplication.instance()
     if app is None:
         app = QApplication([])
+    setup_dark_theme(app)
     return app
 
 

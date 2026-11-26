@@ -37,6 +37,7 @@ from ..utils.window_utils import enable_dark_title_bar
 from .canvas_scene import CanvasScene
 from .canvas_view import CanvasView
 from .character_select_view import CharacterSelectView
+from .cheats_view import CheatsView
 from .dialogs import (
     populate_preset_menu,
     prompt_clear_inventory,
@@ -170,6 +171,7 @@ class MainWindow(QMainWindow):
         self.btn_nav_character = self.nav_bar.btn_nav_character
         self.btn_nav_map = self.nav_bar.btn_nav_map
         self.btn_nav_player_world = self.nav_bar.btn_nav_player_world
+        self.btn_nav_cheats = self.nav_bar.btn_nav_cheats
         self.btn_presets = self.nav_bar.btn_presets
         self.btn_clear_inventory = self.nav_bar.btn_clear_inventory
 
@@ -232,6 +234,11 @@ class MainWindow(QMainWindow):
         self.player_world_view.data_changed.connect(self._on_player_world_data_changed)
         self.stack.addWidget(self.player_world_view)
 
+        # Page 4: Live-Cheats (AOB-Trainer)
+        self.cheats_view = CheatsView(self)
+        self.cheats_view.status_message.connect(self.statusBar().showMessage)
+        self.stack.addWidget(self.cheats_view)
+
         main_layout.addWidget(self.stack, 1)
 
         # Keyboard shortcuts
@@ -240,6 +247,7 @@ class MainWindow(QMainWindow):
             ("Ctrl+2", "map"),
             ("Ctrl+3", "character"),
             ("Ctrl+4", "player_world"),
+            ("Ctrl+5", "cheats"),
         ]
         for key, page in shortcuts:
             act = QAction(self)
@@ -339,7 +347,7 @@ class MainWindow(QMainWindow):
         self.player_world_view.data_changed.connect(self._on_player_world_data_changed)
 
     def _switch_page(self, page_name: str):
-        mapping = {"inventory": 0, "map": 1, "character": 2, "player_world": 3}
+        mapping = {"inventory": 0, "map": 1, "character": 2, "player_world": 3, "cheats": 4}
         idx = mapping.get(page_name, 0)
         self.stack.setCurrentIndex(idx)
         self.nav_bar.set_active_page(page_name)
@@ -738,3 +746,8 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         self.view.fit_scene_in_view()
         enable_dark_title_bar(self)
+
+    def closeEvent(self, event):
+        if hasattr(self, "cheats_view"):
+            self.cheats_view.shutdown()
+        super().closeEvent(event)

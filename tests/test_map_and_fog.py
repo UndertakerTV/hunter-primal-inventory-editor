@@ -121,7 +121,7 @@ def test_map_and_spawn_point_feature():
     # Check navigation tabs
     assert hasattr(win, "btn_nav_map")
     assert win.btn_nav_map in win.nav_button_group.buttons()
-    assert len(win.nav_button_group.buttons()) == 4
+    assert len(win.nav_button_group.buttons()) == 5
 
     # Switch to Map page via navigation (now page 1)
     win._switch_page("map")

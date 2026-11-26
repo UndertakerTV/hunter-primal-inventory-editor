@@ -60,6 +60,12 @@ class NavigationBar(QFrame):
         self.btn_nav_player_world.setToolTip("Zu Spieler- & Welteinstellungen wechseln (Strg+4)")
         self.nav_button_group.addButton(self.btn_nav_player_world)
 
+        self.btn_nav_cheats = QPushButton("⚡  Cheats")
+        self.btn_nav_cheats.setCheckable(True)
+        self.btn_nav_cheats.setChecked(False)
+        self.btn_nav_cheats.setToolTip("Zum AOB-Trainer / Live-Cheats wechseln (Strg+5)")
+        self.nav_button_group.addButton(self.btn_nav_cheats)
+
         nav_btn_style = """
             QPushButton {
                 background-color: #1A1F27;
@@ -82,7 +88,13 @@ class NavigationBar(QFrame):
                 border: 1px solid #3A628A;
             }
         """
-        for btn in (self.btn_nav_inventory, self.btn_nav_map, self.btn_nav_character, self.btn_nav_player_world):
+        for btn in (
+            self.btn_nav_inventory,
+            self.btn_nav_map,
+            self.btn_nav_character,
+            self.btn_nav_player_world,
+            self.btn_nav_cheats,
+        ):
             btn.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
             btn.setStyleSheet(nav_btn_style)
 
@@ -90,6 +102,7 @@ class NavigationBar(QFrame):
         self.btn_nav_map.clicked.connect(lambda: self.page_switch_requested.emit("map"))
         self.btn_nav_character.clicked.connect(lambda: self.page_switch_requested.emit("character"))
         self.btn_nav_player_world.clicked.connect(lambda: self.page_switch_requested.emit("player_world"))
+        self.btn_nav_cheats.clicked.connect(lambda: self.page_switch_requested.emit("cheats"))
 
         header_layout.addWidget(self.btn_nav_inventory)
         header_layout.addSpacing(6)
@@ -98,6 +111,8 @@ class NavigationBar(QFrame):
         header_layout.addWidget(self.btn_nav_character)
         header_layout.addSpacing(6)
         header_layout.addWidget(self.btn_nav_player_world)
+        header_layout.addSpacing(6)
+        header_layout.addWidget(self.btn_nav_cheats)
         header_layout.addStretch()
 
         # Presets Button
@@ -153,6 +168,7 @@ class NavigationBar(QFrame):
             "map": self.btn_nav_map,
             "character": self.btn_nav_character,
             "player_world": self.btn_nav_player_world,
+            "cheats": self.btn_nav_cheats,
         }
         btn = mapping.get(page_name)
         if btn:

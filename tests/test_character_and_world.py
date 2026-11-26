@@ -195,12 +195,13 @@ def test_player_and_world_settings_feature():
     win.show()
     app.processEvents()
 
-    # Check 4 Navigation Tabs exist
+    # Check 5 Navigation Tabs exist
     assert hasattr(win, "btn_nav_inventory")
     assert hasattr(win, "btn_nav_character")
     assert hasattr(win, "btn_nav_map")
     assert hasattr(win, "btn_nav_player_world")
-    assert len(win.nav_button_group.buttons()) == 4
+    assert hasattr(win, "btn_nav_cheats")
+    assert len(win.nav_button_group.buttons()) == 5
     assert win.btn_nav_player_world in win.nav_button_group.buttons()
 
     # Verify header does NOT contain stats input fields

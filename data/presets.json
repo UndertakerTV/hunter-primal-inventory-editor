@@ -1,1 +1,69 @@
-{}
+{
+  "double + heavy sniper": {
+    "name": "double + heavy sniper",
+    "description": "12 Items",
+    "created_at": "2026-11-22T15:26:29.683720",
+    "items": [
+      {
+        "item_id": 112,
+        "slot": 2,
+        "health": -2
+      },
+      {
+        "item_id": 1000,
+        "slot": 8,
+        "health": 500
+      },
+      {
+        "item_id": 1013,
+        "slot": 21,
+        "health": -2
+      },
+      {
+        "item_id": 1015,
+        "slot": 18,
+        "health": -2
+      },
+      {
+        "item_id": 1012,
+        "slot": 22,
+        "health": -2
+      },
+      {
+        "item_id": 1014,
+        "slot": 19,
+        "health": -2
+      },
+      {
+        "item_id": 1011,
+        "slot": 20,
+        "health": -2
+      },
+      {
+        "item_id": 1005,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1006,
+        "slot": 3,
+        "health": -2
+      },
+      {
+        "item_id": 1007,
+        "slot": 9,
+        "health": 500
+      },
+      {
+        "item_id": 1004,
+        "slot": 6,
+        "health": -2
+      },
+      {
+        "item_id": 1003,
+        "slot": 11,
+        "health": 500
+      }
+    ]
+  }
+}

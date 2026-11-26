@@ -663,8 +663,46 @@ def _enable_freeze_dinos(proc: ProcessHandle, _params: dict[str, float]) -> Acti
         raise
 
 
+def _enable_passive_dinos(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
+    """Disable dinosaur aggression (Angry, FindTargetPlayer, and EatPlayer)."""
+    angry_base = proc.aob_scan_module(
+        TARGET_MODULE, "83 FD 02 0F 94 C2 52 E8 E6 1A 00 00"
+    )
+    find_base = proc.aob_scan_module(
+        TARGET_MODULE,
+        "83 7C 24 0C 02 8B 4F 04 8D 04 9B 8A 5C 81 08 75 41",
+    )
+    eat_base = proc.aob_scan_module(
+        TARGET_MODULE,
+        "C7 40 08 00 00 00 00 BE 01 00 00 00 89 70 0C C6 40 08 01",
+    )
+
+    angry_addr = angry_base + 0x03  # sete dl (0F 94 C2) -> xor dl, dl; nop (30 D2 90)
+    find_addr = find_base + 0x0F    # jne +0x41 (75 41)  -> jmp +0x41 (EB 41)
+    eat_addr = eat_base + 0x0F      # mov byte ptr [eax+08], 01 -> 00
+
+    orig_angry = proc.read_bytes(angry_addr, 3)
+    orig_find = proc.read_bytes(find_addr, 2)
+    orig_eat = proc.read_bytes(eat_addr, 4)
+
+    state = ActiveCheatState()
+    try:
+        proc.write_bytes(angry_addr, b"\x30\xD2\x90")
+        state.patches.append((angry_addr, orig_angry))
+
+        proc.write_bytes(find_addr, b"\xEB\x41")
+        state.patches.append((find_addr, orig_find))
+
+        proc.write_bytes(eat_addr, b"\xC6\x40\x08\x00")
+        state.patches.append((eat_addr, orig_eat))
+        return state
+    except Exception:
+        _rollback(proc, state)
+        raise
+
+
 # ---------------------------------------------------------------------------
-# Registry of all 11 cheats (grouped logically)
+# Registry of all 12 cheats (grouped logically)
 # ---------------------------------------------------------------------------
 CHEATS: list[CheatSpec] = [
     # --- Charakter & Überleben ---
@@ -791,5 +829,13 @@ CHEATS: list[CheatSpec] = [
         category="Kampf",
         default_hotkey="-",
         enable_fn=_enable_freeze_dinos,
+    ),
+    CheatSpec(
+        id="passive_dinos",
+        name="Friedliche Dinos",
+        description="Deaktiviert die Dino-Aggression (kein Angreifen, Verfolgen oder Fressen).",
+        category="Kampf",
+        default_hotkey="-",
+        enable_fn=_enable_passive_dinos,
     ),
 ]

@@ -58,6 +58,9 @@ class FakeProcessHandle:
             (0x000F0000, "B8 0A 00 00 00 39 85 8C 12 00 00 0F 84 AB 04 00 00"),
             (0x00100000, "89 96 34 01 00 00 74 58 D9 86 38 01 00 00 8B 44 24 1C"),
             (0x002CE3A0, "D9 96 A8 00 00 00"),
+            (0x0028280E, "83 FD 02 0F 94 C2 52 E8 E6 1A 00 00"),
+            (0x00282771, "83 7C 24 0C 02 8B 4F 04 8D 04 9B 8A 5C 81 08 75 41"),
+            (0x0027CA50, "C7 40 08 00 00 00 00 BE 01 00 00 00 89 70 0C C6 40 08 01"),
         ]
         self.pattern_addrs: dict[str, int] = {}
         for off, pat in patterns:
@@ -107,7 +110,7 @@ class FakeProcessHandle:
 
 def test_all_10_aob_cheats_in_editor() -> None:
     proc = FakeProcessHandle()
-    assert len(CHEATS) == 11
+    assert len(CHEATS) == 12
 
     for spec in CHEATS:
         params = {p.key: p.default_val for p in spec.live_params}
@@ -131,7 +134,7 @@ def test_main_window_has_cheats_page(qapp) -> None:
     win = MainWindow()
     try:
         assert win.stack.count() == 5
-        assert len(win.cheats_view._cards) == 11
+        assert len(win.cheats_view._cards) == 12
 
         win._switch_page("cheats")
         assert win.stack.currentIndex() == 4

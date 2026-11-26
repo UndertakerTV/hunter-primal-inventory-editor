@@ -3,7 +3,7 @@ Main Window for theHunter: Primal Savegame Inventory Editor.
 Coordinates top navigation, canvas view, character select, world map, and player settings.
 """
 from pathlib import Path
-from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtCore import QPointF, Qt, QTimer
 from PyQt6.QtGui import QAction, QKeySequence
 from PyQt6.QtWidgets import (
     QDoubleSpinBox,
@@ -114,8 +114,18 @@ class MainWindow(QMainWindow):
         initial_save = self._resolve_initial_savegame()
         if initial_save and initial_save.exists():
             self._load_savegame(initial_save)
-        else:
+
+        pid = self.inventory_manager.is_game_running()
+        if pid:
+            self._try_load_live_inventory(pid, silent=True)
+
+        if not self.inventory_manager.live_mode and not self.inventory_manager.current_filepath:
             self.statusBar().showMessage("Bereit. Öffne eine tHPsave.sav Datei über Datei -> Öffnen...")
+
+        self._live_sync_timer = QTimer(self)
+        self._live_sync_timer.setInterval(1500)
+        self._live_sync_timer.timeout.connect(self._poll_live_inventory)
+        self._live_sync_timer.start()
 
     def _resolve_initial_savegame(self) -> Path | None:
         """
@@ -437,8 +447,13 @@ class MainWindow(QMainWindow):
         self._update_title()
 
     def _update_title(self):
-        filename = self.inventory_manager.current_filepath.name if self.inventory_manager.current_filepath else "Unbenannt"
         mod = " *" if self.inventory_manager.is_modified else ""
+        if self.inventory_manager.live_mode:
+            self.setWindowTitle(
+                f"theHunter: Primal - Savegame Inventory Editor - [LIVE: theHunterPrimal.exe{mod}]"
+            )
+            return
+        filename = self.inventory_manager.current_filepath.name if self.inventory_manager.current_filepath else "Unbenannt"
         self.setWindowTitle(f"theHunter: Primal - Savegame Inventory Editor - [{filename}{mod}]")
 
     def _update_header_stats(self):
@@ -495,7 +510,89 @@ class MainWindow(QMainWindow):
                 "Bitte wähle die Datei manuell über 'Datei -> Öffnen...' aus."
             )
 
+    def _poll_live_inventory(self):
+        """Periodically sync with the running game if no unsaved edits or drag are active."""
+        if self.inventory_manager.is_modified or self.scene.current_dragged_item is not None:
+            return
+
+        pid = self.inventory_manager.is_game_running()
+        if pid:
+            was_live = self.inventory_manager.live_mode
+            old_snapshot = [
+                (it.item_id, int(round(it.health)), it.slot, it.guid)
+                for it in self.inventory_manager.items
+            ]
+            try:
+                self.inventory_manager.load_live_inventory(pid)
+            except Exception:
+                return
+            new_snapshot = [
+                (it.item_id, int(round(it.health)), it.slot, it.guid)
+                for it in self.inventory_manager.items
+            ]
+            if not was_live or new_snapshot != old_snapshot:
+                self.scene.refresh_items()
+                self.scene.update_doll()
+                self._update_title()
+                self.statusBar().showMessage(
+                    f"Live-Modus: theHunterPrimal.exe ({len(self.inventory_manager.items)} Items synchronisiert)",
+                    3000,
+                )
+        elif self.inventory_manager.live_mode:
+            self.inventory_manager.live_mode = False
+            self.inventory_manager.live_pid = None
+            if self.inventory_manager.current_filepath and self.inventory_manager.current_filepath.exists():
+                self._load_savegame(self.inventory_manager.current_filepath)
+            else:
+                self._update_title()
+
+    def _try_load_live_inventory(self, pid: int | None = None, silent: bool = False) -> bool:
+        try:
+            self.inventory_manager.load_live_inventory(pid)
+            self.scene.refresh_items()
+            self.scene.update_doll()
+            self._update_title()
+            self.statusBar().showMessage(
+                f"Live-Modus: theHunterPrimal.exe ({len(self.inventory_manager.items)} Items aus RAM geladen)",
+                6000,
+            )
+            return True
+        except Exception as e:
+            if not silent:
+                QMessageBox.warning(
+                    self,
+                    "Live-Modus nicht verfügbar",
+                    f"Das Inventar konnte nicht aus dem laufenden Spiel gelesen werden:\n{e}",
+                )
+            return False
+
     def _save_file(self):
+        if self.inventory_manager.live_mode:
+            if self.inventory_manager.is_game_running():
+                try:
+                    added, removed, moved, updated = self.inventory_manager.save_live_inventory()
+                    self.scene.refresh_items()
+                    self._update_title()
+                    msg = (
+                        f"Live-Inventar aktualisiert "
+                        f"(+{added} neu, -{removed} entfernt, {moved} verschoben, {updated} geändert)"
+                    )
+                    self.statusBar().showMessage(f"✓ {msg}", 6000)
+                    QMessageBox.information(
+                        self,
+                        "Im Spiel aktualisiert",
+                        f"Das Inventar wurde direkt im laufenden Spiel übernommen!\n\n{msg}",
+                    )
+                except Exception as e:
+                    QMessageBox.critical(
+                        self,
+                        "Fehler im Live-Modus",
+                        f"Fehler beim Schreiben ins laufende Spiel:\n{e}",
+                    )
+                return
+            self.inventory_manager.live_mode = False
+            self._update_title()
+
         if not self.inventory_manager.current_filepath:
             self._save_file_as()
             return
@@ -530,6 +627,9 @@ class MainWindow(QMainWindow):
                 QMessageBox.critical(self, "Fehler beim Speichern", f"Fehler beim Speichern:\n{e}")
 
     def _reload_file(self):
+        pid = self.inventory_manager.is_game_running()
+        if pid and self._try_load_live_inventory(pid, silent=True):
+            return
         if self.inventory_manager.current_filepath:
             self._load_savegame(self.inventory_manager.current_filepath)
 

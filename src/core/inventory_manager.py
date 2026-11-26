@@ -19,6 +19,13 @@ from .fog_manager import FogManager
 from .item import InventoryItem
 from .item_database import ItemDatabase
 from .item_rules import CLOTHING_SLOT_IDS, ItemRules
+from .live_memory import (
+    GameProcess,
+    LiveMemoryError,
+    apply_live_inventory,
+    find_game_pid,
+    read_live_inventory,
+)
 from .preset_manager import PresetManager
 
 
@@ -32,6 +39,9 @@ class InventoryManager:
         self.raw_data: Dict[str, Any] = {}
         self.items: List[InventoryItem] = []
         self._is_modified: bool = False
+        self.live_mode: bool = False
+        self.live_pid: Optional[int] = None
+        self._live_guid_to_local_id: Dict[str, int] = {}
 
     @property
     def is_modified(self) -> bool:
@@ -348,6 +358,9 @@ class InventoryManager:
         self.current_filepath = path
         self.raw_data = data
         self.items = []
+        self.live_mode = False
+        self.live_pid = None
+        self._live_guid_to_local_id.clear()
 
         raw_inventory = data.get("inventory") or []
         for item_dict in raw_inventory:
@@ -400,6 +413,58 @@ class InventoryManager:
         self.current_filepath = save_path
         self._is_modified = False
         return save_path
+
+    # --------------------------------------------------------------------------
+    # Live Game Memory I/O
+    # --------------------------------------------------------------------------
+    @staticmethod
+    def is_game_running() -> Optional[int]:
+        """Return PID of theHunterPrimal.exe if running, else None."""
+        return find_game_pid()
+
+    def load_live_inventory(self, pid: Optional[int] = None) -> bool:
+        """Read current inventory directly from the running game's CItemManager."""
+        target_pid = pid if pid is not None else find_game_pid()
+        if not target_pid:
+            raise LiveMemoryError("Spielprozess (theHunterPrimal.exe) läuft nicht.")
+
+        with GameProcess(target_pid) as proc:
+            live_entries = read_live_inventory(proc)
+
+        self.items = []
+        self._live_guid_to_local_id = {}
+        for entry in live_entries:
+            item_id = entry["item_id"]
+            info = self.db.get_item_info(item_id) if item_id is not None else None
+            inv_item = InventoryItem.from_dict(
+                {
+                    "guid": entry["guid"],
+                    "health": entry["health"],
+                    "item_id": item_id,
+                    "slot": entry["slot"],
+                },
+                info,
+            )
+            self.items.append(inv_item)
+            self._live_guid_to_local_id[inv_item.guid] = int(entry["local_id"])
+
+        self.live_mode = True
+        self.live_pid = target_pid
+        self._is_modified = False
+        return True
+
+    def save_live_inventory(self) -> tuple[int, int, int, int]:
+        """Synchronize current editor items into the running game's CItemManager."""
+        target_pid = find_game_pid() or self.live_pid
+        if not target_pid:
+            raise LiveMemoryError("Spielprozess (theHunterPrimal.exe) läuft nicht mehr.")
+
+        desired = [it.to_dict() for it in self.items]
+        with GameProcess(target_pid) as proc:
+            stats = apply_live_inventory(proc, desired, self._live_guid_to_local_id)
+
+        self.load_live_inventory(target_pid)
+        return stats
 
     def create_manual_backup(self) -> Optional[Path]:
         """Create a timestamped backup copy of current savegame (tHPsave.sav.bak_YYYYMMDD_HHMMSS)."""

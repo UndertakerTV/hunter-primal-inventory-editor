@@ -2,9 +2,9 @@
 QGraphicsScene managing the native tactical dark canvas, containers, slots, and drag-and-drop.
 """
 from typing import Dict, List, Optional, Tuple
-from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QPointF, QRectF, QSettings, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import QGraphicsScene, QMessageBox
+from PyQt6.QtWidgets import QCheckBox, QGraphicsScene, QMessageBox
 
 from ..config import CANVAS_HEIGHT, CANVAS_WIDTH, IMAGES_DIR, SLOT_PLACEHOLDERS_DIR
 from ..core.inventory_manager import InventoryManager
@@ -501,8 +501,7 @@ class CanvasScene(QGraphicsScene):
             if item.inv_item.slot != 1:
                 self.move_item_to_slot(item.inv_item.guid, 1)
                 self.status_message.emit(f"✓ '{item.inv_item.display_name}' in Rucksack (Slot 1) abgelegt.")
-            else:
-                self.refresh_items()
+            self.refresh_items()
             return
 
         # 4. Dropped outside: snap back
@@ -516,23 +515,45 @@ class CanvasScene(QGraphicsScene):
             self.item_moved.emit(guid, slot_id)
             self.refresh_items()
 
+    def _should_skip_delete_confirmation(self) -> bool:
+        settings = QSettings("PrimalTools", "theHunter: Primal Inventory Editor")
+        return bool(settings.value("ui/skip_delete_confirmation", False, type=bool))
+
+    def _set_skip_delete_confirmation(self, skip: bool) -> None:
+        settings = QSettings("PrimalTools", "theHunter: Primal Inventory Editor")
+        settings.setValue("ui/skip_delete_confirmation", bool(skip))
+
+    def _perform_delete_item(self, guid: str, item: InventoryItem) -> None:
+        self.inventory_manager.remove_item(guid)
+        self.item_deleted.emit(guid)
+        self.status_message.emit(f"Item '{item.display_name}' entfernt.")
+        self.refresh_items()
+
     def prompt_delete_item(self, guid: str):
         item = self.inventory_manager.get_item_by_guid(guid)
         if not item:
             return
 
-        res = QMessageBox.question(
-            None,
-            "Item auf Boden ablegen?",
-            f"Möchtest du '{item.display_name}' wirklich auf den Boden legen (aus dem Inventar löschen)?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No
+        if self._should_skip_delete_confirmation():
+            self._perform_delete_item(guid, item)
+            return
+
+        msg = QMessageBox()
+        msg.setIcon(QMessageBox.Icon.Question)
+        msg.setWindowTitle("Item auf Boden ablegen?")
+        msg.setText(
+            f"Möchtest du '{item.display_name}' wirklich auf den Boden legen (aus dem Inventar löschen)?"
         )
+        msg.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        msg.setDefaultButton(QMessageBox.StandardButton.No)
+        cb = QCheckBox("Dieses Fenster nicht mehr anzeigen")
+        msg.setCheckBox(cb)
+        res = msg.exec()
+
         if res == QMessageBox.StandardButton.Yes:
-            self.inventory_manager.remove_item(guid)
-            self.item_deleted.emit(guid)
-            self.status_message.emit(f"Item '{item.display_name}' entfernt.")
-            self.refresh_items()
+            if cb.isChecked():
+                self._set_skip_delete_confirmation(True)
+            self._perform_delete_item(guid, item)
         else:
             self.refresh_items()
 

@@ -14,7 +14,7 @@ Ein professioneller, nativer GUI-Editor für *theHunter: Primal* (`tHPsave.sav` 
   - [2. 🗺 Karte & Spawnpunkte](#2--karte--spawnpunkte)
   - [3. 👤 Charakterauswahl](#3--charakterauswahl)
   - [4. ⚙️ Spieler- & Welteinstellungen](#4-️-spieler--welteinstellungen)
-  - [5. ⚡ Live-Cheats & Dino-ESP](#5--live-cheats--dino-esp)
+  - [5. ⚡ Live-Cheats, Dino-ESP & Live-Weltsteuerung](#5--live-cheats-dino-esp--live-weltsteuerung)
 - [Spezialfunktionen im Detail](#spezialfunktionen-im-detail)
   - [1-Klick-Outfits & Kleidungssets](#1-klick-outfits--kleidungssets)
   - [Echtzeit Item-Katalog (F2) & Waffen-Zuordnung](#echtzeit-item-katalog-f2--waffen-zuordnung)
@@ -116,12 +116,30 @@ Fokussiertes Dashboard für Währung, XP, Gesundheit, freigeschaltete Baupläne,
 
 ---
 
-### 5. ⚡ Live-Cheats & Dino-ESP
-Eingebetteter 32-Bit-x86-Trainer mit AOB-Code-Caves, Live-Parametern, globalen Hotkeys sowie einem 3D-Dino-ESP-Overlay (inkl. Artenfilter, 3D-Boxen und Dino-Teleport):
+### 5. ⚡ Live-Cheats, Dino-ESP & Live-Weltsteuerung
+Eingebetteter 32-Bit-x86-Trainer mit AOB-Code-Caves, Live-Parametern, globalen Hotkeys, nativen 3D-Ingame-Outlines, Kisten-ESP sowie Live-Steuerung für Tageszeit, Wetter, Karten-Teleport und Fog of War:
 ![Live-Cheats & Dino-ESP](assets/images/screenshot_page_cheats.png)
 
-- **Dino-ESP 3D-Overlay (`Ctrl+F11`)**: Zeigt gespawnte Dinos (*T-Rex*, *Utahraptor*, *Velociraptor*, *Triceratops*, *Quetzalcoatlus*) mit Entfernung & HP direkt im Spiel (Fenster / Borderless) an und kann ausgewählte Dinos per `Ctrl+F12` zu dir teleportieren.
-- **11 Live-Cheats**: *Unlimited Health*, *Unlimited Stamina*, *Speedhack v.3*, *Fly Skript*, *MaxSlope Deactivated*, *No Reload*, *Unlimited Ammo*, *No Recoil*, *No Sway*, *One Hit Kill* und *Dinos einfrieren* (friert Bewegung auf allen 3 Achsen ein).
+#### Dino- & Kisten-ESP (`Ctrl+F11`)
+![Native 3D-Ingame-Outlines im Spiel](assets/images/screenshot_esp_outlines.jpg)
+
+- **Native 3D-Ingame-Outlines (Silhouetten):** Nutzt den echten Fernglas-Spotting-Shader der Engine direkt auf den 3D-Dino-Modellen – gestochen scharfe Silhouetten (auch durch Vegetation) mit live einstellbarer Liniendicke (`1–20 px`, Standard `2 px`) und Farbcodierung nach Dino-Art.
+- **Spezial-/Seltene Dinos (`★ Nur Spezial`):** Erkennt seltene Farb-/Primal-Varianten automatisch, hebt sie golden hervor und filtert auf Wunsch sowohl ESP als auch Dino-Teleport gezielt auf Spezial-Dinos.
+- **Flexible Darstellung:** **Ingame-Outlines**, **3D-Boxen** und **Nametags** lassen sich einzeln ein- oder ausschalten; tote (bzw. ausgeweidete) Dinos werden sauber gefiltert.
+- **Kisten-ESP mit Live-Inhalt:** Zeigt alle gespawnten, noch nicht geleerten Ausrüstungs-Kisten im Umkreis inklusive exakter Item-Liste und Stückzahl an.
+- **Dino-Teleport (`Ctrl+F12`):** Teleportiert alle ausgewählten (lebenden) Dinos – inklusive fliegender *Quetzalcoatlus* – 20 m vor dich.
+
+#### Welt & Wetter (Live im laufenden Spiel)
+- **Tageszeit & Zeit einfrieren:** Stufenloser 0–24-Uhr-Regler mit Presets (*Morgen*, *Mittag*, *Abend*, *Nacht*) und *Zeit einfrieren*.
+- **Wetterstärke:** Live-Regler von *Klar / Sonnig (0.0)* bis *Sturm (2.0)* ohne Neustart oder Neuladen.
+- **Karten-Marker-Teleport (`Ctrl+T`):** Teleportiert dich direkt an den Punkt, den du auf der Ingame-Karte (HunterMate / Tab) markiert hast – inklusive automatischer Geländehöhen-Berechnung.
+- **Karte komplett aufdecken (Live):** Entfernt den schwarzen Fog-of-War-Schleier sofort im laufenden Spiel.
+
+#### 12 Live-Cheats (AOB-Code-Caves)
+- **Charakter & Überleben:** *Unlimited Health*, *Unlimited Stamina*
+- **Bewegung & Physik:** *Speedhack v.3* (ruckelfrei), *Fly Skript*, *90° Wall-Climb / MaxSlope Deactivated*
+- **Waffen & Kampf:** *No Reload*, *Unlimited Ammo*, *No Recoil*, *No Sway*, *One Hit Kill*
+- **KI & Welt:** *Dinos einfrieren* (inkl. Quetzalcoatlus-Flugbahn), *Friedliche Dinos* (deaktiviert Aggression & Angriffe)
 
 ---
 
@@ -224,6 +242,9 @@ In *theHunter: Primal* wird jedem Ausrüstungs- und Kleidungsplatz im Savegame e
 | **Strg + 3** | Navigation | Zu **Charakterauswahl** wechseln |
 | **Strg + 4** | Navigation | Zu **Spieler- & Welteinstellungen** wechseln |
 | **Strg + 5** | Navigation | Zu **Live-Cheats & Dino-ESP** wechseln |
+| **Strg + F11** | Live-ESP | **Dino- & Kisten-ESP** (inkl. Ingame-Outlines) umschalten |
+| **Strg + F12** | Live-ESP | Ausgewählte Dinos vor den Spieler teleportieren |
+| **Strg + T** | Live-Welt | Direkt zum gesetzten **Karten-Marker** teleportieren |
 | **Strg + O** | Datei | Savegame manuell über Dateidialog öffnen |
 | **Strg + Shift + O** | Datei | Savegame automatisch aus dem Steam-Pfad erkennen und laden |
 | **Strg + S** | Datei | Speichern (schreibt im Live-Modus ins laufende Spiel; sonst in `.sav` mit Backup) |

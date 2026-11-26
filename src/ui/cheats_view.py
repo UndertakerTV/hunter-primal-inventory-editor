@@ -28,11 +28,12 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSlider,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
-from ..core.dino_esp import SPECIES_META, teleport_dinos_to_player
+from ..core.dino_esp import DEFAULT_OUTLINE_THICKNESS, SPECIES_META, teleport_dinos_to_player
 from ..core.trainer_cheats import (
     CHEATS,
     ActiveCheatState,
@@ -43,9 +44,11 @@ from ..core.trainer_cheats import (
 from ..core.trainer_memory import MemoryError, ProcessHandle, find_process_by_name
 from ..core.world_live import (
     read_live_world_env,
+    reveal_full_map,
     set_live_time_frozen,
     set_live_time_of_day,
     set_live_weather_severity,
+    teleport_player_to_marker,
 )
 from ..utils.trainer_hotkeys import GlobalHotkeyManager, format_qt_key_event
 from ..utils.trainer_sound import SoundFeedback
@@ -377,12 +380,16 @@ class CheatsView(QWidget):
         self._hotkeys: dict[str, str] = {c.id: c.default_hotkey for c in CHEATS}
         self._hotkeys["esp_3d"] = "Ctrl+F11"
         self._hotkeys["esp_tp"] = "Ctrl+F12"
+        self._hotkeys["tp_marker"] = "Ctrl+T"
         self._param_values: dict[str, dict[str, float]] = {
             c.id: {p.key: p.default_val for p in c.live_params} for c in CHEATS
         }
         self._sound_enabled = True
         self._esp_max_distance: float = 500.0
-        self._esp_show_boxes: bool = True
+        self._esp_show_boxes: bool = False
+        self._esp_show_labels: bool = True
+        self._esp_show_outlines: bool = True
+        self._esp_outline_thickness: int = DEFAULT_OUTLINE_THICKNESS
         self._esp_only_focused: bool = True
         self._esp_hide_dead: bool = False
         self._esp_only_special: bool = False
@@ -397,6 +404,9 @@ class CheatsView(QWidget):
         self._esp_overlay.set_options(
             max_distance=self._esp_max_distance,
             show_boxes=self._esp_show_boxes,
+            show_labels=self._esp_show_labels,
+            show_outlines=self._esp_show_outlines,
+            outline_thickness=self._esp_outline_thickness,
             only_when_focused=self._esp_only_focused,
             hide_dead=self._esp_hide_dead,
             only_special=self._esp_only_special,
@@ -443,7 +453,12 @@ class CheatsView(QWidget):
             return
         self._sound_enabled = bool(data.get("sound_enabled", True))
         self._esp_max_distance = float(data.get("esp_max_distance", 500.0))
-        self._esp_show_boxes = bool(data.get("esp_show_boxes", True))
+        self._esp_show_boxes = bool(data.get("esp_show_boxes", False))
+        self._esp_show_labels = bool(data.get("esp_show_labels", True))
+        self._esp_show_outlines = bool(data.get("esp_show_outlines", True))
+        self._esp_outline_thickness = max(
+            1, min(20, int(data.get("esp_outline_thickness", DEFAULT_OUTLINE_THICKNESS)))
+        )
         self._esp_only_focused = bool(data.get("esp_only_focused", True))
         self._esp_hide_dead = bool(data.get("esp_hide_dead", False))
         self._esp_only_special = bool(data.get("esp_only_special", False))
@@ -473,6 +488,9 @@ class CheatsView(QWidget):
                 "sound_enabled": self._sound_enabled,
                 "esp_max_distance": self._esp_max_distance,
                 "esp_show_boxes": self._esp_show_boxes,
+                "esp_show_labels": self._esp_show_labels,
+                "esp_show_outlines": self._esp_show_outlines,
+                "esp_outline_thickness": self._esp_outline_thickness,
                 "esp_only_focused": self._esp_only_focused,
                 "esp_hide_dead": self._esp_hide_dead,
                 "esp_only_special": self._esp_only_special,
@@ -629,12 +647,38 @@ class CheatsView(QWidget):
 
         esp_opts_row = QHBoxLayout()
         esp_opts_row.setContentsMargins(56, 0, 0, 0)
-        esp_opts_row.setSpacing(16)
+        esp_opts_row.setSpacing(14)
+        self._esp_outlines_chk = QCheckBox("Ingame-Outlines (Silhouetten)")
+        self._esp_outlines_chk.setChecked(self._esp_show_outlines)
+        self._esp_outlines_chk.setStyleSheet("color: #34D399; font-size: 11px; font-weight: 600;")
+        self._esp_outlines_chk.setToolTip(
+            "Nutzt die native Fernglas-Spotting-Silhouette der Engine, farblich nach Dino-Art (Gold für Spezial-Dinos)."
+        )
+        self._esp_outlines_chk.toggled.connect(lambda _: self._on_esp_options_changed())
+        esp_opts_row.addWidget(self._esp_outlines_chk)
+
+        self._esp_outline_thick_spin = QSpinBox()
+        self._esp_outline_thick_spin.setRange(1, 20)
+        self._esp_outline_thick_spin.setValue(self._esp_outline_thickness)
+        self._esp_outline_thick_spin.setSuffix(" px")
+        self._esp_outline_thick_spin.setEnabled(self._esp_show_outlines)
+        self._esp_outline_thick_spin.setFixedWidth(78)
+        self._esp_outline_thick_spin.setToolTip("Dicke der nativen Ingame-Outlines (1 = hauchdünn, 2–3 = scharf).")
+        self._esp_outline_thick_spin.valueChanged.connect(lambda _: self._on_esp_options_changed())
+        esp_opts_row.addWidget(self._esp_outline_thick_spin)
+
         self._esp_boxes_chk = QCheckBox("3D-Boxen anzeigen")
         self._esp_boxes_chk.setChecked(self._esp_show_boxes)
         self._esp_boxes_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
         self._esp_boxes_chk.toggled.connect(lambda _: self._on_esp_options_changed())
         esp_opts_row.addWidget(self._esp_boxes_chk)
+
+        self._esp_labels_chk = QCheckBox("Nametags anzeigen")
+        self._esp_labels_chk.setChecked(self._esp_show_labels)
+        self._esp_labels_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
+        self._esp_labels_chk.setToolTip("Blendet Name und Distanz-Etiketten über Dinos ein oder aus.")
+        self._esp_labels_chk.toggled.connect(lambda _: self._on_esp_options_changed())
+        esp_opts_row.addWidget(self._esp_labels_chk)
 
         self._esp_focus_chk = QCheckBox("Nur wenn Spiel im Fokus")
         self._esp_focus_chk.setChecked(self._esp_only_focused)
@@ -648,6 +692,12 @@ class CheatsView(QWidget):
         self._esp_hide_dead_chk.toggled.connect(lambda _: self._on_esp_options_changed())
         esp_opts_row.addWidget(self._esp_hide_dead_chk)
 
+        esp_opts_row.addStretch(1)
+        esp_root.addLayout(esp_opts_row)
+
+        esp_chests_row = QHBoxLayout()
+        esp_chests_row.setContentsMargins(56, 0, 0, 0)
+        esp_chests_row.setSpacing(14)
         self._esp_chests_chk = QCheckBox("Kisten anzeigen")
         self._esp_chests_chk.setChecked(self._esp_show_chests)
         self._esp_chests_chk.setStyleSheet("color: #22D3EE; font-size: 11px; font-weight: 600;")
@@ -655,7 +705,7 @@ class CheatsView(QWidget):
             "Zeigt alle gespawnten, noch nicht geleerten Ausrüstungs-Kisten im 3D-ESP an."
         )
         self._esp_chests_chk.toggled.connect(lambda _: self._on_esp_options_changed())
-        esp_opts_row.addWidget(self._esp_chests_chk)
+        esp_chests_row.addWidget(self._esp_chests_chk)
 
         self._esp_chest_contents_chk = QCheckBox("Kisten-Inhalt anzeigen")
         self._esp_chest_contents_chk.setChecked(self._esp_show_chest_contents)
@@ -665,10 +715,10 @@ class CheatsView(QWidget):
             "Listet alle Items und Stückzahlen direkt über jeder angezeigten Kiste auf."
         )
         self._esp_chest_contents_chk.toggled.connect(lambda _: self._on_esp_options_changed())
-        esp_opts_row.addWidget(self._esp_chest_contents_chk)
+        esp_chests_row.addWidget(self._esp_chest_contents_chk)
 
-        esp_opts_row.addStretch(1)
-        esp_root.addLayout(esp_opts_row)
+        esp_chests_row.addStretch(1)
+        esp_root.addLayout(esp_chests_row)
 
         esp_filter_row = QHBoxLayout()
         esp_filter_row.setContentsMargins(56, 0, 0, 0)
@@ -896,6 +946,44 @@ class CheatsView(QWidget):
         weather_presets.addStretch(1)
         world_root.addLayout(weather_presets)
 
+        # Map Marker Teleport row
+        marker_tp_row = QHBoxLayout()
+        marker_tp_row.setContentsMargins(0, 4, 0, 0)
+        marker_tp_row.setSpacing(8)
+        marker_lbl = QLabel("Karten-Teleport")
+        marker_lbl.setObjectName("paramLabel")
+        marker_lbl.setFixedWidth(96)
+        marker_tp_row.addWidget(marker_lbl)
+
+        self._tp_marker_btn = QPushButton("Zum Karten-Marker teleportieren")
+        self._tp_marker_btn.setObjectName("cheatsActionBtn")
+        self._tp_marker_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._tp_marker_btn.setToolTip(
+            "Teleportiert dich direkt zu dem Punkt, den du auf der Karte (Tab / HunterMate) markiert hast."
+        )
+        self._tp_marker_btn.clicked.connect(self._on_teleport_to_marker)
+        marker_tp_row.addWidget(self._tp_marker_btn)
+
+        self._tp_marker_hotkey_btn = QPushButton(self._hotkeys.get("tp_marker", "Ctrl+T"))
+        self._tp_marker_hotkey_btn.setObjectName("hotkeyBtn")
+        self._tp_marker_hotkey_btn.setProperty("listening", False)
+        self._tp_marker_hotkey_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._tp_marker_hotkey_btn.setToolTip("Klicken, um Karten-Teleport-Hotkey zu ändern")
+        self._tp_marker_hotkey_btn.clicked.connect(lambda: self._start_hotkey_capture("tp_marker"))
+        marker_tp_row.addWidget(self._tp_marker_hotkey_btn)
+
+        self._reveal_map_btn = QPushButton("Karte komplett aufdecken")
+        self._reveal_map_btn.setObjectName("cheatsActionBtn")
+        self._reveal_map_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._reveal_map_btn.setToolTip(
+            "Entfernt den schwarzen Fog-of-War-Schleier komplett von der Karte (live im laufenden Spiel)."
+        )
+        self._reveal_map_btn.clicked.connect(self._on_reveal_full_map)
+        marker_tp_row.addWidget(self._reveal_map_btn)
+
+        marker_tp_row.addStretch(1)
+        world_root.addLayout(marker_tp_row)
+
         cards_layout.addWidget(self._world_card)
 
         current_category: Optional[str] = None
@@ -992,6 +1080,9 @@ class CheatsView(QWidget):
         if cheat_id == "esp_tp":
             self._on_teleport_selected_dinos()
             return
+        if cheat_id == "tp_marker":
+            self._on_teleport_to_marker()
+            return
         currently_active = cheat_id in self._active_cheats
         self._on_toggle_cheat(cheat_id, not currently_active)
 
@@ -1025,7 +1116,11 @@ class CheatsView(QWidget):
 
     def _on_esp_options_changed(self) -> None:
         self._esp_max_distance = float(self._esp_dist_spin.value())
+        self._esp_show_outlines = self._esp_outlines_chk.isChecked()
+        self._esp_outline_thickness = int(self._esp_outline_thick_spin.value())
+        self._esp_outline_thick_spin.setEnabled(self._esp_show_outlines)
         self._esp_show_boxes = self._esp_boxes_chk.isChecked()
+        self._esp_show_labels = self._esp_labels_chk.isChecked()
         self._esp_only_focused = self._esp_focus_chk.isChecked()
         self._esp_hide_dead = self._esp_hide_dead_chk.isChecked()
         self._esp_only_special = self._esp_special_btn.isChecked()
@@ -1038,6 +1133,9 @@ class CheatsView(QWidget):
         self._esp_overlay.set_options(
             max_distance=self._esp_max_distance,
             show_boxes=self._esp_show_boxes,
+            show_labels=self._esp_show_labels,
+            show_outlines=self._esp_show_outlines,
+            outline_thickness=self._esp_outline_thickness,
             only_when_focused=self._esp_only_focused,
             hide_dead=self._esp_hide_dead,
             only_special=self._esp_only_special,
@@ -1106,6 +1204,39 @@ class CheatsView(QWidget):
             set_live_weather_severity(self._proc, severity)
             self._set_status(f"Wetterstärke auf {severity:.2f} gesetzt.")
         except MemoryError as exc:
+            self._set_status(str(exc), is_error=True)
+
+    def _on_teleport_to_marker(self) -> None:
+        if self._proc is None or not self._proc.is_alive():
+            self._sound.play_error()
+            self._set_status("Spiel nicht verbunden (thehunterprimal.exe).", is_error=True)
+            return
+        try:
+            tx, ty, tz = teleport_player_to_marker(self._proc)
+            self._sound.play_enable()
+            self._set_status(
+                f"Zum Karten-Marker teleportiert ({tx:.0f}, {ty:.0f}, {tz:.0f})."
+            )
+        except MemoryError as exc:
+            self._sound.play_error()
+            self._set_status(str(exc), is_error=True)
+
+    def _on_reveal_full_map(self) -> None:
+        if self._proc is None or not self._proc.is_alive():
+            self._sound.play_error()
+            self._set_status("Spiel nicht verbunden (thehunterprimal.exe).", is_error=True)
+            return
+        try:
+            newly_revealed = reveal_full_map(self._proc)
+            self._sound.play_enable()
+            if newly_revealed > 0:
+                self._set_status(
+                    f"Karte komplett aufgedeckt (+{newly_revealed} neue Felder, 100 %)."
+                )
+            else:
+                self._set_status("Karte ist bereits zu 100 % aufgedeckt.")
+        except MemoryError as exc:
+            self._sound.play_error()
             self._set_status(str(exc), is_error=True)
 
     def _on_teleport_selected_dinos(self) -> None:
@@ -1185,8 +1316,13 @@ class CheatsView(QWidget):
                     self._set_status(f"Live-Update fehlgeschlagen: {exc}", is_error=True)
 
     def _set_hotkey_visual(self, cid: str, listening: bool, hk: str) -> None:
-        if cid in ("esp_3d", "esp_tp"):
-            btn = self._esp_hotkey_btn if cid == "esp_3d" else self._esp_tp_hotkey_btn
+        special_btns = {
+            "esp_3d": self._esp_hotkey_btn,
+            "esp_tp": self._esp_tp_hotkey_btn,
+            "tp_marker": self._tp_marker_hotkey_btn,
+        }
+        if cid in special_btns:
+            btn = special_btns[cid]
             btn.setProperty("listening", listening)
             btn.setText("Taste..." if listening else (hk or "-"))
             btn.style().unpolish(btn)
@@ -1224,11 +1360,11 @@ class CheatsView(QWidget):
             if self._hotkey_mgr is not None:
                 self._hotkey_mgr.set_bindings(self._hotkeys)
             self._save_config()
-            name = (
-                "Dino-ESP 3D"
-                if cid == "esp_3d"
-                else ("Dino-Teleport" if cid == "esp_tp" else self._specs[cid].name)
-            )
+            name = {
+                "esp_3d": "Dino-ESP 3D",
+                "esp_tp": "Dino-Teleport",
+                "tp_marker": "Karten-Teleport",
+            }.get(cid, self._specs[cid].name if cid in self._specs else cid)
             self._set_status(f"Hotkey für {name} entfernt.")
             return
 
@@ -1248,11 +1384,11 @@ class CheatsView(QWidget):
         if self._hotkey_mgr is not None:
             self._hotkey_mgr.set_bindings(self._hotkeys)
         self._save_config()
-        name = (
-            "Dino-ESP 3D"
-            if cid == "esp_3d"
-            else ("Dino-Teleport" if cid == "esp_tp" else self._specs[cid].name)
-        )
+        name = {
+            "esp_3d": "Dino-ESP 3D",
+            "esp_tp": "Dino-Teleport",
+            "tp_marker": "Karten-Teleport",
+        }.get(cid, self._specs[cid].name if cid in self._specs else cid)
         self._set_status(f"Hotkey für {name}: {formatted}")
 
     def _disable_all_cheats(self) -> None:

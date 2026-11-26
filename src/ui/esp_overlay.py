@@ -10,9 +10,11 @@ from PyQt6.QtWidgets import QWidget
 
 from ..core.dino_esp import (
     CHEST_COLOR_HEX,
+    DEFAULT_OUTLINE_THICKNESS,
     ChestEntry,
     DinoEntry,
     DinoEspReader,
+    DinoOutlineManager,
     EspFrame,
     find_game_client_rect,
     project_aabb_screen_rect,
@@ -31,9 +33,13 @@ class DinoEspOverlay(QWidget):
         super().__init__(None)
         self._get_proc = get_proc
         self._reader = DinoEspReader()
+        self._outlines = DinoOutlineManager()
         self._frame: Optional[EspFrame] = None
         self._max_distance: float = 500.0
         self._show_boxes: bool = True
+        self._show_labels: bool = True
+        self._show_outlines: bool = True
+        self._outline_thickness: int = DEFAULT_OUTLINE_THICKNESS
         self._only_when_focused: bool = True
         self._hide_dead: bool = False
         self._only_special: bool = False
@@ -64,6 +70,9 @@ class DinoEspOverlay(QWidget):
         *,
         max_distance: Optional[float] = None,
         show_boxes: Optional[bool] = None,
+        show_labels: Optional[bool] = None,
+        show_outlines: Optional[bool] = None,
+        outline_thickness: Optional[int] = None,
         only_when_focused: Optional[bool] = None,
         hide_dead: Optional[bool] = None,
         only_special: Optional[bool] = None,
@@ -75,6 +84,15 @@ class DinoEspOverlay(QWidget):
             self._max_distance = float(max_distance)
         if show_boxes is not None:
             self._show_boxes = bool(show_boxes)
+        if show_labels is not None:
+            self._show_labels = bool(show_labels)
+        if show_outlines is not None:
+            new_val = bool(show_outlines)
+            if self._show_outlines and not new_val:
+                self._outlines.clear_all(self._get_proc())
+            self._show_outlines = new_val
+        if outline_thickness is not None:
+            self._outline_thickness = max(1, min(50, int(outline_thickness)))
         if only_when_focused is not None:
             self._only_when_focused = bool(only_when_focused)
         if hide_dead is not None:
@@ -98,6 +116,7 @@ class DinoEspOverlay(QWidget):
     def stop(self) -> None:
         self._active = False
         self._timer.stop()
+        self._outlines.clear_all(self._get_proc())
         self._frame = None
         self.hide()
 
@@ -106,6 +125,7 @@ class DinoEspOverlay(QWidget):
             return
         proc = self._get_proc()
         if proc is None or not proc.is_alive():
+            self._outlines.clear_all(None)
             self._frame = None
             if self.isVisible():
                 self.hide()
@@ -141,6 +161,10 @@ class DinoEspOverlay(QWidget):
             only_special=self._only_special,
             show_chests=self._show_chests,
         )
+        if self._show_outlines and self._frame is not None:
+            self._outlines.sync(proc, self._frame.dinos, thickness=self._outline_thickness)
+        else:
+            self._outlines.clear_all(proc)
         if not self.isVisible():
             self.show()
         self.update()
@@ -198,30 +222,33 @@ class DinoEspOverlay(QWidget):
                 sx = cx
                 label_y = top - 5.0
             else:
-                base_pt = project_world_to_screen(dino.x, dino.y, dino.z, vp, w, h)
+                anchor_y = (dino.y + dino.y_max) if self._show_outlines else dino.y
+                base_pt = project_world_to_screen(dino.x, anchor_y, dino.z, vp, w, h)
                 if base_pt is None:
                     continue
                 sx, sy = base_pt
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(col)
-                p.drawEllipse(QRectF(sx - 3.5, sy - 3.5, 7.0, 7.0))
-                label_y = sy - 10.0
+                if not self._show_outlines:
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(col)
+                    p.drawEllipse(QRectF(sx - 3.5, sy - 3.5, 7.0, 7.0))
+                label_y = sy - 8.0
 
             visible_count += 1
 
-            prefix = "★ " if dino.is_special else ""
-            suffix = " [Tot]" if dino.is_dead else (" [Spezial]" if dino.is_special else "")
-            label = f"{prefix}{dino.display_name}{suffix} [{int(round(dino.distance))}m]"
-            tw = fm.horizontalAdvance(label) + 10
-            th = fm.height() + 4
-            pill = QRectF(sx - tw / 2.0, label_y - th, tw, th)
+            if self._show_labels:
+                prefix = "★ " if dino.is_special else ""
+                suffix = " [Tot]" if dino.is_dead else (" [Spezial]" if dino.is_special else "")
+                label = f"{prefix}{dino.display_name}{suffix} [{int(round(dino.distance))}m]"
+                tw = fm.horizontalAdvance(label) + 10
+                th = fm.height() + 4
+                pill = QRectF(sx - tw / 2.0, label_y - th, tw, th)
 
-            p.setPen(QPen(col, 1.5 if dino.is_special else 1.0))
-            p.setBrush(QColor(15, 19, 26, 200 if dino.is_special else 185))
-            p.drawRoundedRect(pill, 4.0, 4.0)
+                p.setPen(QPen(col, 1.5 if dino.is_special else 1.0))
+                p.setBrush(QColor(15, 19, 26, 200 if dino.is_special else 185))
+                p.drawRoundedRect(pill, 4.0, 4.0)
 
-            p.setPen(QColor("#FDE68A") if (dino.is_special and not dino.is_dead) else QColor("#F9FAFB"))
-            p.drawText(pill, Qt.AlignmentFlag.AlignCenter, label)
+                p.setPen(QColor("#FDE68A") if (dino.is_special and not dino.is_dead) else QColor("#F9FAFB"))
+                p.drawText(pill, Qt.AlignmentFlag.AlignCenter, label)
 
         # Draw loot crates (chests) and optionally their live item contents
         visible_chests = 0

@@ -121,6 +121,9 @@ class FakeProcessHandle:
     def free(self, addr: int) -> None:
         self.freed.append(addr)
 
+    def read_u16(self, addr: int) -> int:
+        return struct.unpack("<H", self.read_bytes(addr, 2))[0]
+
     def read_u32(self, addr: int) -> int:
         return struct.unpack("<I", self.read_bytes(addr, 4))[0]
 
@@ -395,3 +398,182 @@ def test_live_world_time_and_weather() -> None:
     assert abs(env2.weather_severity - 0.0) < 1e-4
     assert abs(proc.read_float(w_ptr + OFF_WEATHER_TARGET_SEV) - 0.0) < 1e-4
     assert proc.read_bytes(w_ptr + OFF_WEATHER_TRANS_ACTIVE, 1) == b"\x00"
+
+
+def test_map_marker_teleport() -> None:
+    import pytest
+    from src.core.trainer_memory import MemoryError as TrainerMemError
+    from src.core.world_live import (
+        ADDR_CHAR_MANAGER_PTR,
+        ADDR_PHYSICS_SYSTEM_PTR,
+        ADDR_TERRAIN_MAP_PTR,
+        OFF_CHAR_INVENTORY,
+        OFF_CHAR_MGR_PLAYERS,
+        OFF_CHAR_SUB_PFX,
+        OFF_HM_MAP_WIDGET,
+        OFF_INV_HUNTERMATE,
+        OFF_MAP_MARKER_VEC,
+        OFF_MARKER_ACTIVE,
+        OFF_MARKER_ORDER,
+        OFF_MARKER_POS,
+        OFF_MOTION_POS,
+        OFF_PFX_CHAR_PROXY,
+        OFF_PHANTOM_MOTION,
+        OFF_PHYSICS_ORIGIN,
+        OFF_PLAYER_CHAR_FULL,
+        OFF_PLAYER_CHAR_SUB,
+        OFF_PROXY_PHANTOM,
+        OFF_PROXY_VELOCITY,
+        OFF_TERRAIN_HEIGHTMAP,
+        TERRAIN_HM_RES,
+        read_map_marker,
+        sample_terrain_height,
+        teleport_player_to_marker,
+    )
+
+    proc = FakeProcessHandle()
+    cm_ptr = 0x124BF8F0
+    pvec = 0x18D4E3A0
+    player = 0x18910B30
+    ch_sub = 0x18D22C04
+    ch_full = 0x18D22B50
+    pfx = 0x18D42D90
+    proxy = 0x0629C800
+    phantom = 0x062B62C0
+    motion = 0x062B6360
+    ps_ptr = 0x10C4C650
+    inv = 0x18C01FB0
+    hm = 0x1AE84C70
+    map_w = 0x3EC60CB0
+    mvec = 0x3EC6F230
+    marker = 0x3EC6F250
+    tm_ptr = 0x17679A70
+
+    proc.write_u32(ADDR_CHAR_MANAGER_PTR, cm_ptr)
+    proc.write_u32(cm_ptr + OFF_CHAR_MGR_PLAYERS, pvec)
+    proc.write_u32(pvec, player)
+    proc.write_u32(player + OFF_PLAYER_CHAR_SUB, ch_sub)
+    proc.write_u32(player + OFF_PLAYER_CHAR_FULL, ch_full)
+    proc.write_u32(ch_sub + OFF_CHAR_SUB_PFX, pfx)
+    proc.write_u32(pfx + OFF_PFX_CHAR_PROXY, proxy)
+    proc.write_u32(proxy + OFF_PROXY_PHANTOM, phantom)
+    proc.write_u32(phantom + OFF_PHANTOM_MOTION, motion)
+    proc.write_bytes(proxy + OFF_PROXY_VELOCITY, struct.pack("<3f", 1.0, -5.0, 2.0))
+
+    proc.write_u32(ADDR_PHYSICS_SYSTEM_PTR, ps_ptr)
+    proc.write_bytes(ps_ptr + OFF_PHYSICS_ORIGIN, struct.pack("<3f", 1000.0, 0.0, -500.0))
+
+    proc.write_u32(ch_full + OFF_CHAR_INVENTORY, inv)
+    proc.write_u32(inv + OFF_INV_HUNTERMATE, hm)
+    proc.write_u32(hm + OFF_HM_MAP_WIDGET, map_w)
+    proc.write_u32(map_w + OFF_MAP_MARKER_VEC + 4, mvec)
+    proc.write_u32(map_w + OFF_MAP_MARKER_VEC + 8, mvec + 4)
+    proc.write_u32(mvec, marker)
+
+    # Inactive marker -> None + raises MemoryError
+    proc.write_bytes(marker + OFF_MARKER_ACTIVE, b"\x00")
+    assert read_map_marker(proc) is None  # type: ignore[arg-type]
+    with pytest.raises(TrainerMemError):
+        teleport_player_to_marker(proc)  # type: ignore[arg-type]
+
+    # Active marker at (1200.0, -300.0) with terrain heightmap sample
+    proc.write_bytes(marker + OFF_MARKER_ACTIVE, b"\x01")
+    proc.write_u32(marker + OFF_MARKER_ORDER, 1)
+    proc.write_bytes(marker + OFF_MARKER_POS, struct.pack("<3f", 1200.0, 0.0, -300.0))
+
+    proc.write_u32(ADDR_TERRAIN_MAP_PTR, tm_ptr)
+    gx = int((1200.0 + 16384.0) / 32768.0 * TERRAIN_HM_RES)
+    gz = int((-300.0 + 16384.0) / 32768.0 * TERRAIN_HM_RES)
+    hm_addr = tm_ptr + OFF_TERRAIN_HEIGHTMAP + (gz * TERRAIN_HM_RES + gx) * 2
+    proc.write_bytes(hm_addr, struct.pack("<H", 12000))
+
+    assert read_map_marker(proc) == (1200.0, -300.0)  # type: ignore[arg-type]
+    est_y = sample_terrain_height(proc, 1200.0, -300.0)  # type: ignore[arg-type]
+    assert 390.0 < est_y < 420.0
+
+    tx, ty, tz = teleport_player_to_marker(proc)  # type: ignore[arg-type]
+    assert abs(tx - 1200.0) < 1e-4 and abs(tz - (-300.0)) < 1e-4 and abs(ty - est_y) < 1e-4
+
+    lx, ly, lz = struct.unpack("<3f", proc.read_bytes(motion + OFF_MOTION_POS, 12))
+    assert abs(lx - 200.0) < 1e-4 and abs(ly - est_y) < 1e-4 and abs(lz - 200.0) < 1e-4
+    vx, vy, vz = struct.unpack("<3f", proc.read_bytes(proxy + OFF_PROXY_VELOCITY, 12))
+    assert vx == 0.0 and vy == 0.0 and vz == 0.0
+
+    # Live Fog-of-War full map reveal
+    from src.core.world_live import (
+        MAP_FOW_BITMASK_BYTES,
+        OFF_MAP_FOW_BITMASK_PTR,
+        reveal_full_map,
+    )
+
+    fow_buf = 0x3EC71350
+    proc.write_u32(map_w + OFF_MAP_FOW_BITMASK_PTR, fow_buf)
+    proc.write_bytes(fow_buf, b"\x00" * MAP_FOW_BITMASK_BYTES)
+    newly = reveal_full_map(proc)  # type: ignore[arg-type]
+    assert newly == 4096
+    assert proc.read_bytes(fow_buf, MAP_FOW_BITMASK_BYTES) == b"\xFF" * MAP_FOW_BITMASK_BYTES
+    assert reveal_full_map(proc) == 0  # type: ignore[arg-type]
+
+
+def test_native_dino_outlines() -> None:
+    from src.core.dino_esp import (
+        ADDR_ANIMAL_UPDATE_OUTLINE,
+        DinoEntry,
+        DinoOutlineManager,
+        FLAG_MODEL_OUTLINE,
+        FLAG_RENDER_ENTRY_OUTLINE,
+        OFF_ANIMAL_RENDER_COMP,
+        OFF_MODEL_OUTLINE_FLAGS,
+        OFF_MODEL_OUTLINE_ID,
+        OFF_MODEL_OUTLINE_RGBA,
+        OFF_RENDER_COMP_OBJ,
+        OFF_RENDER_ENTRY_FLAGS,
+        OFF_RENDER_OBJ_ENTRY,
+        ORIG_ANIMAL_UPDATE_OUTLINE,
+        PATCH_ANIMAL_UPDATE_OUTLINE,
+    )
+
+    proc = FakeProcessHandle()
+    proc.write_bytes(ADDR_ANIMAL_UPDATE_OUTLINE, ORIG_ANIMAL_UPDATE_OUTLINE)
+
+    dino_ptr = 0x1991E730
+    comp_ptr = 0x191AE3E0
+    obj_ptr = 0x3F0CE754
+    rend_ptr = 0x1AC5C020
+    model_ptr = 0x3F78A460
+
+    proc.write_u32(dino_ptr + OFF_ANIMAL_RENDER_COMP, comp_ptr)
+    proc.write_u32(comp_ptr + OFF_RENDER_COMP_OBJ, obj_ptr)
+    proc.write_u32(obj_ptr + OFF_RENDER_OBJ_ENTRY, rend_ptr)
+    proc.write_u32(rend_ptr, model_ptr)
+    proc.write_bytes(rend_ptr + OFF_RENDER_ENTRY_FLAGS, struct.pack("<H", 0x000B))
+    proc.write_bytes(model_ptr + OFF_MODEL_OUTLINE_FLAGS, b"\x00")
+
+    dino = DinoEntry(
+        ptr=dino_ptr,
+        species_key="animal.t_rex_agent",
+        display_name="T-Rex",
+        color_hex="#EF4444",
+        radius_xz=3.4,
+        y_min=-0.2,
+        y_max=4.4,
+        x=0.0,
+        y=0.0,
+        z=50.0,
+        distance=50.0,
+    )
+
+    mgr = DinoOutlineManager()
+    assert mgr.sync(proc, [dino], thickness=2) == 1  # type: ignore[arg-type]
+    assert proc.read_bytes(ADDR_ANIMAL_UPDATE_OUTLINE, 3) == PATCH_ANIMAL_UPDATE_OUTLINE
+    assert proc.read_u16(rend_ptr + OFF_RENDER_ENTRY_FLAGS) & FLAG_RENDER_ENTRY_OUTLINE
+    assert proc.read_bytes(model_ptr + OFF_MODEL_OUTLINE_FLAGS, 1)[0] & FLAG_MODEL_OUTLINE
+    assert proc.read_bytes(model_ptr + OFF_MODEL_OUTLINE_ID, 1)[0] == 2
+    assert proc.read_bytes(model_ptr + OFF_MODEL_OUTLINE_RGBA, 4) == bytes([0xEF, 0x44, 0x44, 0xFF])
+
+    # Clear all -> outlines disabled and CAnimal::UpdateOutline restored
+    mgr.clear_all(proc)  # type: ignore[arg-type]
+    assert proc.read_bytes(ADDR_ANIMAL_UPDATE_OUTLINE, 3) == ORIG_ANIMAL_UPDATE_OUTLINE
+    assert proc.read_bytes(model_ptr + OFF_MODEL_OUTLINE_RGBA + 3, 1) == b"\x00"
+    assert not (proc.read_bytes(model_ptr + OFF_MODEL_OUTLINE_FLAGS, 1)[0] & FLAG_MODEL_OUTLINE)
+    assert not (proc.read_u16(rend_ptr + OFF_RENDER_ENTRY_FLAGS) & FLAG_RENDER_ENTRY_OUTLINE)

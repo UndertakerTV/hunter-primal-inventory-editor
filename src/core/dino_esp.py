@@ -35,10 +35,26 @@ OFF_ANIMAL_FLIGHT_PTR = 0x1200    # pointer to Quetzalcoatlus flight-spline stat
 OFF_ANIMAL_FLAGS = 0x121C         # uint32 bitfield (bit 0x80 = spawned, bit 0x200 = harvested)
 FLAG_ANIMAL_HARVESTED = 0x00000200
 OFF_ANIMAL_GENDER = 0x1234        # uint32 (0 / 1)
+OFF_ANIMAL_RENDER_COMP = 0x126C   # pointer to renderable component (+0x0C -> model container +0xB4)
 OFF_ANIMAL_HEALTH = 0x134C        # float (> 0.0 = alive, <= 0.0 = dead)
 OFF_ANIMAL_VARIATION = 0x141C     # uint32 (1 = normal/common, 0 or >=2 = rare/special/primal)
 OFF_ANIMAL_POS_PREV = 0x1458      # 3x float (X, Y, Z)
 OFF_ANIMAL_POS = 0x1464           # 3x float (X, Y, Z)
+
+# Native binocular-spotting outline rendering (CAnimal::UpdateOutline & COutline)
+ADDR_ANIMAL_UPDATE_OUTLINE = 0x005E6350
+ORIG_ANIMAL_UPDATE_OUTLINE = b"\x55\x8B\xEC"  # push ebp; mov ebp, esp
+PATCH_ANIMAL_UPDATE_OUTLINE = b"\xC2\x0C\x00"  # ret 0x0C
+OFF_RENDER_COMP_OBJ = 0x0C
+OFF_RENDER_OBJ_ENTRY = 0x150       # renderable entry ptr (vtable+0x54 returns [ebx+0x204] = [obj+0x150])
+OFF_RENDER_ENTRY_FLAGS = 0x20      # uint16 (bit 0x04 = outline enabled)
+FLAG_RENDER_ENTRY_OUTLINE = 0x0004
+OFF_MODEL_OUTLINE_THICKNESS = 0x10A  # uint8 outline width (1 = razor thin, ~2-3 = crisp, >20 = thick)
+OFF_MODEL_OUTLINE_ID = OFF_MODEL_OUTLINE_THICKNESS  # backwards-compatible alias
+OFF_MODEL_OUTLINE_RGBA = 0x10C     # 4x uint8 (R, G, B, A)
+OFF_MODEL_OUTLINE_FLAGS = 0x114    # uint8 (bit 0x01 = outline enabled)
+FLAG_MODEL_OUTLINE = 0x01
+DEFAULT_OUTLINE_THICKNESS = 2
 
 # CChestSpawnSystem / CChestSpawnPoint offsets
 OFF_CSS_GROUPS_BEGIN = 0x108
@@ -586,3 +602,151 @@ def teleport_dinos_to_player(
         count += 1
 
     return count
+
+
+def _hex_to_rgb(color_hex: str) -> tuple[int, int, int]:
+    """Convert '#RRGGBB' to (R, G, B) integers in 0..255."""
+    s = color_hex.lstrip("#")
+    if len(s) != 6:
+        return (255, 255, 255)
+    try:
+        return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+    except ValueError:
+        return (255, 255, 255)
+
+
+class DinoOutlineManager:
+    """Applies native 3D engine outlines (binocular silhouette shader) to dinosaurs."""
+
+    def __init__(self) -> None:
+        self._patched_pid: Optional[int] = None
+        # dino_ptr -> (rend_entry_ptr, model_ptr, thickness, (r, g, b, a))
+        self._outlined: dict[int, tuple[int, int, int, tuple[int, int, int, int]]] = {}
+
+    def _ensure_patched(self, proc: ProcessHandle) -> bool:
+        pid = getattr(proc, "pid", 0)
+        if self._patched_pid == pid:
+            return True
+        try:
+            cur = proc.read_bytes(ADDR_ANIMAL_UPDATE_OUTLINE, len(ORIG_ANIMAL_UPDATE_OUTLINE))
+            if cur == ORIG_ANIMAL_UPDATE_OUTLINE:
+                proc.write_bytes(ADDR_ANIMAL_UPDATE_OUTLINE, PATCH_ANIMAL_UPDATE_OUTLINE)
+                self._patched_pid = pid
+                return True
+            if cur == PATCH_ANIMAL_UPDATE_OUTLINE:
+                self._patched_pid = pid
+                return True
+        except MemoryError:
+            return False
+        return False
+
+    @staticmethod
+    def _resolve_model_ptrs(proc: ProcessHandle, dino_ptr: int) -> Optional[tuple[int, int]]:
+        """Resolve (renderable_entry_ptr, model_ptr) for a loaded CAnimal, or None if unstreamed."""
+        try:
+            comp = proc.read_u32(dino_ptr + OFF_ANIMAL_RENDER_COMP)
+            if comp < 0x10000:
+                return None
+            obj = proc.read_u32(comp + OFF_RENDER_COMP_OBJ)
+            if obj < 0x10000:
+                return None
+            rend = proc.read_u32(obj + OFF_RENDER_OBJ_ENTRY)
+            if rend < 0x10000:
+                return None
+            model = proc.read_u32(rend)
+            if model < 0x10000:
+                return None
+            return rend, model
+        except MemoryError:
+            return None
+
+    @staticmethod
+    def _write_outline(
+        proc: ProcessHandle,
+        rend: int,
+        model: int,
+        thickness: int,
+        rgba: tuple[int, int, int, int],
+    ) -> None:
+        r, g, b, a = rgba
+        t = max(1, min(255, int(thickness)))
+        w20 = proc.read_u16(rend + OFF_RENDER_ENTRY_FLAGS)
+        if not (w20 & FLAG_RENDER_ENTRY_OUTLINE):
+            proc.write_bytes(rend + OFF_RENDER_ENTRY_FLAGS, struct.pack("<H", w20 | FLAG_RENDER_ENTRY_OUTLINE))
+        b114 = proc.read_bytes(model + OFF_MODEL_OUTLINE_FLAGS, 1)[0]
+        if not (b114 & FLAG_MODEL_OUTLINE):
+            proc.write_bytes(model + OFF_MODEL_OUTLINE_FLAGS, bytes([b114 | FLAG_MODEL_OUTLINE]))
+        proc.write_bytes(model + OFF_MODEL_OUTLINE_THICKNESS, bytes([t, 0xFF, r, g, b, a]))
+
+    @staticmethod
+    def _clear_outline(proc: ProcessHandle, rend: int, model: int) -> None:
+        try:
+            proc.write_bytes(model + OFF_MODEL_OUTLINE_RGBA + 3, b"\x00")
+            b114 = proc.read_bytes(model + OFF_MODEL_OUTLINE_FLAGS, 1)[0]
+            if b114 & FLAG_MODEL_OUTLINE:
+                proc.write_bytes(model + OFF_MODEL_OUTLINE_FLAGS, bytes([b114 & ~FLAG_MODEL_OUTLINE]))
+            w20 = proc.read_u16(rend + OFF_RENDER_ENTRY_FLAGS)
+            if w20 & FLAG_RENDER_ENTRY_OUTLINE:
+                proc.write_bytes(
+                    rend + OFF_RENDER_ENTRY_FLAGS, struct.pack("<H", w20 & ~FLAG_RENDER_ENTRY_OUTLINE)
+                )
+        except MemoryError:
+            pass
+
+    def sync(
+        self,
+        proc: ProcessHandle,
+        dinos: list[DinoEntry],
+        thickness: int = DEFAULT_OUTLINE_THICKNESS,
+    ) -> int:
+        """Enable/update native 3D outlines for all dinos in list and clear outlines for removed ones."""
+        if not self._ensure_patched(proc):
+            return 0
+
+        base_thickness = max(1, min(50, int(thickness)))
+        active_ptrs = {d.ptr for d in dinos}
+        for old_ptr in list(self._outlined.keys()):
+            if old_ptr not in active_ptrs:
+                rend, model, _, _ = self._outlined.pop(old_ptr)
+                self._clear_outline(proc, rend, model)
+
+        applied = 0
+        for dino in dinos:
+            ptrs = self._resolve_model_ptrs(proc, dino.ptr)
+            if ptrs is None:
+                prev = self._outlined.pop(dino.ptr, None)
+                if prev is not None:
+                    self._clear_outline(proc, prev[0], prev[1])
+                continue
+
+            rend, model = ptrs
+            r, g, b = _hex_to_rgb(dino.color_hex)
+            a = 180 if dino.is_dead else 255
+            rgba = (r, g, b, a)
+            dino_thickness = min(50, base_thickness + 1) if (dino.is_special and not dino.is_dead) else base_thickness
+            prev = self._outlined.get(dino.ptr)
+            if prev != (rend, model, dino_thickness, rgba):
+                try:
+                    self._write_outline(proc, rend, model, dino_thickness, rgba)
+                    self._outlined[dino.ptr] = (rend, model, dino_thickness, rgba)
+                except MemoryError:
+                    continue
+            applied += 1
+
+        return applied
+
+    def clear_all(self, proc: Optional[ProcessHandle]) -> None:
+        """Disable all active native outlines and restore CAnimal::UpdateOutline."""
+        if proc is not None and (not hasattr(proc, "is_alive") or proc.is_alive()):
+            for rend, model, _, _ in list(self._outlined.values()):
+                self._clear_outline(proc, rend, model)
+            pid = getattr(proc, "pid", 0)
+            if self._patched_pid == pid:
+                try:
+                    cur = proc.read_bytes(ADDR_ANIMAL_UPDATE_OUTLINE, len(PATCH_ANIMAL_UPDATE_OUTLINE))
+                    if cur == PATCH_ANIMAL_UPDATE_OUTLINE:
+                        proc.write_bytes(ADDR_ANIMAL_UPDATE_OUTLINE, ORIG_ANIMAL_UPDATE_OUTLINE)
+                except MemoryError:
+                    pass
+        self._outlined.clear()
+        self._patched_pid = None

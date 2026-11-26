@@ -9,11 +9,12 @@ Ein professioneller, nativer GUI-Editor für *theHunter: Primal* (`tHPsave.sav` 
 ## Inhaltsverzeichnis
 - [Highlights & Kernfunktionen](#highlights--kernfunktionen)
 - [Live-Modus (Laufendes Spiel)](#live-modus-laufendes-spiel)
-- [Die 4 Hauptansichten](#die-4-hauptansichten)
+- [Die 5 Hauptansichten](#die-5-hauptansichten)
   - [1. 🎒 Inventar & Ausrüstung](#1--inventar--ausrüstung)
   - [2. 🗺 Karte & Spawnpunkte](#2--karte--spawnpunkte)
   - [3. 👤 Charakterauswahl](#3--charakterauswahl)
   - [4. ⚙️ Spieler- & Welteinstellungen](#4-️-spieler--welteinstellungen)
+  - [5. ⚡ Live-Cheats & Dino-ESP](#5--live-cheats--dino-esp)
 - [Spezialfunktionen im Detail](#spezialfunktionen-im-detail)
   - [1-Klick-Outfits & Kleidungssets](#1-klick-outfits--kleidungssets)
   - [Echtzeit Item-Katalog (F2) & Waffen-Zuordnung](#echtzeit-item-katalog-f2--waffen-zuordnung)
@@ -35,14 +36,15 @@ Ein professioneller, nativer GUI-Editor für *theHunter: Primal* (`tHPsave.sav` 
   - **Spiel geschlossen:** Lädt und speichert wie gewohnt direkt deine `tHPsave.sav`-Datei (inklusive automatischem Backup).
   - **Spiel gestartet (`thehunterprimal.exe`):** Wechselt automatisch in den `[LIVE: theHunterPrimal.exe]`-Modus, liest das aktuelle Inventar alle 1,5 Sekunden aus dem RAM und überträgt Änderungen per `Strg + S` direkt ins laufende Spiel.
 
-- **Intuitive 4-Seiten-Navigation**:
-  - Neue, ergonomische Tab-Reihenfolge im oberen Header:
-    `[ 🎒 Inventar ]` `[ 🗺 Karte & Spawnpunkte ]` `[ 👤 Charakter ]` `[ ⚙️ Spieler & Welt ]`
+- **Intuitive 5-Seiten-Navigation**:
+  - Ergonomische Tab-Reihenfolge im oberen Header:
+    `[ 🎒 Inventar ]` `[ 🗺 Karte & Spawnpunkte ]` `[ 👤 Charakter ]` `[ ⚙️ Spieler & Welt ]` `[ ⚡ Cheats ]`
   - Direkte Shortcuts:
     * **Strg + 1**: Inventar & Ausrüstung
     * **Strg + 2**: Karte & Spawnpunkte
     * **Strg + 3**: Charakterauswahl
     * **Strg + 4**: Spieler & Welt
+    * **Strg + 5**: Live-Cheats & Dino-ESP
   - Rechtsbündige Schnell-Aktionen: `[ ⚡ Presets ▾ ]` und `[ 🗑 Inventar leeren ]`.
 
 - **Interaktive Insel-Weltkarte & Spawnpunkt-Manager ("🗺 Karte & Spawnpunkte")**:
@@ -82,7 +84,7 @@ Sobald *theHunter: Primal* (`thehunterprimal.exe`) gestartet ist und sich ein Ch
 
 ---
 
-## Die 4 Hauptansichten
+## Die 5 Hauptansichten
 
 ### 1. 🎒 Inventar & Ausrüstung
 Die primäre Arbeitsfläche für Waffen, Visiere, Munition, Werkzeuge, den 10×3-Rucksack sowie das Puppen-Kleidungsraster. Am rechten Rand erstreckt sich der Ausklapp-Button für den Item-Katalog über die volle Fensterhöhe:
@@ -111,6 +113,15 @@ Fokussiertes Dashboard für Währung, XP, Gesundheit, freigeschaltete Baupläne,
 
 - **Keine toten Dino-Kills**: Da das Spiel die Kill-Statistiken weder auswertet noch speichert, wurde die Kachel entfernt und durch echte Dateiverwaltung ersetzt.
 - **Keine Nebel-Dopplung**: Die Nebel-Steuerung liegt nun aufgeräumt und interaktiv ausschließlich auf Seite 2 bei der Weltkarte.
+
+---
+
+### 5. ⚡ Live-Cheats & Dino-ESP
+Eingebetteter 32-Bit-x86-Trainer mit AOB-Code-Caves, Live-Parametern, globalen Hotkeys sowie einem 3D-Dino-ESP-Overlay (inkl. Artenfilter, 3D-Boxen und Dino-Teleport):
+![Live-Cheats & Dino-ESP](assets/images/screenshot_page_cheats.png)
+
+- **Dino-ESP 3D-Overlay (`Ctrl+F11`)**: Zeigt gespawnte Dinos (*T-Rex*, *Utahraptor*, *Velociraptor*, *Triceratops*, *Quetzalcoatlus*) mit Entfernung & HP direkt im Spiel (Fenster / Borderless) an und kann ausgewählte Dinos per `Ctrl+F12` zu dir teleportieren.
+- **11 Live-Cheats**: *Unlimited Health*, *Unlimited Stamina*, *Speedhack v.3*, *Fly Skript*, *MaxSlope Deactivated*, *No Reload*, *Unlimited Ammo*, *No Recoil*, *No Sway*, *One Hit Kill* und *Dinos einfrieren* (friert Bewegung auf allen 3 Achsen ein).
 
 ---
 
@@ -212,6 +223,7 @@ In *theHunter: Primal* wird jedem Ausrüstungs- und Kleidungsplatz im Savegame e
 | **Strg + 2** | Navigation | Zu **Karte & Spawnpunkte** wechseln |
 | **Strg + 3** | Navigation | Zu **Charakterauswahl** wechseln |
 | **Strg + 4** | Navigation | Zu **Spieler- & Welteinstellungen** wechseln |
+| **Strg + 5** | Navigation | Zu **Live-Cheats & Dino-ESP** wechseln |
 | **Strg + O** | Datei | Savegame manuell über Dateidialog öffnen |
 | **Strg + Shift + O** | Datei | Savegame automatisch aus dem Steam-Pfad erkennen und laden |
 | **Strg + S** | Datei | Speichern (schreibt im Live-Modus ins laufende Spiel; sonst in `.sav` mit Backup) |

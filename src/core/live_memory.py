@@ -21,6 +21,7 @@ FN_EQUIP_ITEM = 0x00611680
 FN_REFRESH_WEAPONS = 0x00611CF0
 FN_ADD_ITEM = 0x006123C0
 FN_REMOVE_ITEM = 0x00612970
+FN_SWITCH_WEAPON_SLOT = 0x00645290
 FN_HOLSTER_WEAPON = 0x006476A0
 
 # CItemManager / InventoryItem offsets
@@ -436,7 +437,8 @@ def call_remove_item(proc: GameProcess, local_id: int, sync: bool = True) -> Non
 
 def call_holster_weapon(proc: GameProcess) -> None:
     """
-    Holster/hide the currently drawn 3D weapon on CPlayer before modifying equipped slots,
+    Immediately hide all drawn 3D weapon models (via vtable+0x7C SetVisible(false))
+    and switch CWeaponManager to Unarmed (slot 0) before modifying equipped slots,
     preventing leftover 3D weapon models from staying stuck in the player's hand.
     """
     cm = proc.read_uint32(ADDR_CHAR_MANAGER_PTR)
@@ -455,14 +457,39 @@ def call_holster_weapon(proc: GameProcess) -> None:
     wm = proc.read_uint32(eq + 0x480)
     if wm < 0x10000:
         return
-    # mov eax, wm; mov ecx, FN_HOLSTER_WEAPON; call ecx; ret
-    stub = (
-        b"\xB8" + struct.pack("<I", wm)
-        + b"\xB9" + struct.pack("<I", FN_HOLSTER_WEAPON)
+
+    # 1. Hide any currently visible/drawn 3D weapon and its attachments immediately
+    for i in range(14):
+        w = proc.read_uint32(wm + 0x34 + i * 8)
+        if w < 0x10000:
+            continue
+        a2 = proc.read_bytes(w + 0xA2, 1)[0]
+        f3a = proc.read_bytes(w + 0x3A, 1)[0]
+        if a2 or (f3a & 1):
+            vt = proc.read_uint32(w)
+            if vt > 0x10000:
+                fn_set_visible = proc.read_uint32(vt + 0x7C)
+                if fn_set_visible > 0x10000:
+                    stub_hide = (
+                        b"\x6A\x00"
+                        + b"\xB9" + struct.pack("<I", w)
+                        + b"\xB8" + struct.pack("<I", fn_set_visible)
+                        + b"\xFF\xD0\xC3"
+                    )
+                    proc.run_stub(stub_hide)
+            if a2:
+                proc.write_bytes(w + 0xA2, b"\x00")
+
+    # 2. Switch active slot to Unarmed (jump-table index 1 -> slot[0])
+    stub_unarmed = (
+        b"\x56"
+        + b"\xBE" + struct.pack("<I", wm)
+        + b"\xB8" + struct.pack("<I", 1)
+        + b"\xB9" + struct.pack("<I", FN_SWITCH_WEAPON_SLOT)
         + b"\xFF\xD1"
-        + b"\xC3"
+        + b"\x5E\xC3"
     )
-    proc.run_stub(stub)
+    proc.run_stub(stub_unarmed)
 
 
 def call_refresh_weapons(proc: GameProcess) -> None:

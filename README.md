@@ -8,6 +8,7 @@ Ein professioneller, nativer GUI-Editor für *theHunter: Primal* (`tHPsave.sav` 
 
 ## Inhaltsverzeichnis
 - [Highlights & Kernfunktionen](#highlights--kernfunktionen)
+- [Live-Modus (Laufendes Spiel)](#live-modus-laufendes-spiel)
 - [Die 4 Hauptansichten](#die-4-hauptansichten)
   - [1. 🎒 Inventar & Ausrüstung](#1--inventar--ausrüstung)
   - [2. 🗺 Karte & Spawnpunkte](#2--karte--spawnpunkte)
@@ -29,6 +30,10 @@ Ein professioneller, nativer GUI-Editor für *theHunter: Primal* (`tHPsave.sav` 
 ---
 
 ## Highlights & Kernfunktionen
+
+- **Live-Modus & Savegame-Automatik**:
+  - **Spiel geschlossen:** Lädt und speichert wie gewohnt direkt deine `tHPsave.sav`-Datei (inklusive automatischem Backup).
+  - **Spiel gestartet (`thehunterprimal.exe`):** Wechselt automatisch in den `[LIVE: theHunterPrimal.exe]`-Modus, liest das aktuelle Inventar alle 1,5 Sekunden aus dem RAM und überträgt Änderungen per `Strg + S` direkt ins laufende Spiel.
 
 - **Intuitive 4-Seiten-Navigation**:
   - Neue, ergonomische Tab-Reihenfolge im oberen Header:
@@ -63,6 +68,17 @@ Ein professioneller, nativer GUI-Editor für *theHunter: Primal* (`tHPsave.sav` 
   - Echtes 2-Spalten-Waffenlayout (2x1 Spans) für Langwaffen und Großkaliber.
   - Vollflächiger vertikaler `KATALOG`-Schubladen-Button über die gesamte Fensterhöhe am rechten Rand.
   - Dynamisches Drag-and-Drop-Feedback: Neon-Grün (`#2ECC71`) bei gültigen Slots, Warn-Rot (`#E74C3C`) bei ungültigen Slots.
+
+---
+
+## Live-Modus (Laufendes Spiel)
+
+Sobald *theHunter: Primal* (`thehunterprimal.exe`) gestartet ist und sich ein Charakter im Spiel befindet, erkennt der Editor den Prozess automatisch über die Windows-API (`src/core/live_memory.py`):
+
+- **Automatische Synchronisation:** Alle 1,5 Sekunden gleicht der Editor das Inventar im Hintergrund mit dem Spiel ab – pausiert jedoch sofort, sobald du im Editor ungespeicherte Änderungen hast oder ein Item ziehst.
+- **Direktes Speichern (`Strg + S`):** Änderungen an Waffen, Munition, Scopes, Tools, Kleidung und Rucksack werden über einen Main-Thread-Hook direkt in den `CItemManager` des laufenden Spiels geschrieben (inklusive automatischem Ausblenden alter 3D-Waffenmodelle und Neuladen der ausgerüsteten Slots).
+- **Nahtloser Fallback:** Wird das Spiel beendet (oder befindet es sich noch im Hauptmenü), wechselt der Editor automatisch zurück in den klassischen `tHPsave.sav`-Dateimodus.
+- **Komfort-Option beim Ablegen/Löschen:** Die Sicherheitsabfrage beim Ablegen auf den Boden bietet eine Checkbox *„Dieses Fenster nicht mehr anzeigen“* (dauerhaft gespeichert über `QSettings`).
 
 ---
 
@@ -198,7 +214,7 @@ In *theHunter: Primal* wird jedem Ausrüstungs- und Kleidungsplatz im Savegame e
 | **Strg + 4** | Navigation | Zu **Spieler- & Welteinstellungen** wechseln |
 | **Strg + O** | Datei | Savegame manuell über Dateidialog öffnen |
 | **Strg + Shift + O** | Datei | Savegame automatisch aus dem Steam-Pfad erkennen und laden |
-| **Strg + S** | Datei | Speichern (erstellt automatisch ein zeitgestempeltes Backup) |
+| **Strg + S** | Datei | Speichern (schreibt im Live-Modus ins laufende Spiel; sonst in `.sav` mit Backup) |
 | **Strg + Shift + Entf** | Bearbeiten | **Gesamtes Inventar leeren** (mit Sicherheitsabfrage) |
 | **F2** | Ansicht | **Item-Katalog Seitenleiste** ein- / ausblenden |
 | **F** | Canvas / Karte | Ansicht zentrieren & an Fenstergröße anpassen (*Fit to View*) |

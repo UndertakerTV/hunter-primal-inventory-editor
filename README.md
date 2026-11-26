@@ -262,7 +262,7 @@ In *theHunter: Primal* wird jedem Ausrüstungs- und Kleidungsplatz im Savegame e
 ## Installation & Start
 
 ### Option A: Portable Standalone-EXE (ohne Python)
-1. Lade das aktuelle Release-Archiv **[`theHunter_Primal_Inventory_Editor_v1.0.0.zip`](https://github.com/UndertakerTV/hunter-primal-inventory-editor/releases)** herunter.
+1. Lade das aktuelle Release-Archiv **[`theHunter_Primal_Inventory_Editor_v1.1.0.zip`](https://github.com/UndertakerTV/hunter-primal-inventory-editor/releases/latest)** herunter.
 2. Entpacke das ZIP-Archiv an einen beliebigen Ort.
 3. Starte **`theHunter_Primal_Editor.exe`** – es wird keine Python-Installation benötigt.
 
@@ -287,7 +287,7 @@ python main.py
 pip install pyinstaller
 python build_exe.py
 ```
-Erzeugt automatisch den portablen Build unter `dist/theHunter_Primal_Editor/` sowie das fertige Release-Archiv `theHunter_Primal_Inventory_Editor_v1.0.0.zip`.
+Erzeugt automatisch den portablen Build unter `dist/theHunter_Primal_Editor/` sowie das fertige Release-Archiv `theHunter_Primal_Inventory_Editor_v1.1.0.zip`.
 
 ### Tests ausführen
 ```bash

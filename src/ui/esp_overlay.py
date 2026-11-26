@@ -9,6 +9,8 @@ from PyQt6.QtGui import QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import QWidget
 
 from ..core.dino_esp import (
+    CHEST_COLOR_HEX,
+    ChestEntry,
     DinoEntry,
     DinoEspReader,
     EspFrame,
@@ -34,6 +36,9 @@ class DinoEspOverlay(QWidget):
         self._show_boxes: bool = True
         self._only_when_focused: bool = True
         self._hide_dead: bool = False
+        self._only_special: bool = False
+        self._show_chests: bool = False
+        self._show_chest_contents: bool = True
         self._species_filters: Optional[set[str]] = None
         self._active: bool = False
 
@@ -47,6 +52,7 @@ class DinoEspOverlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
 
         self._font = QFont("Segoe UI", 9, QFont.Weight.Bold)
+        self._item_font = QFont("Segoe UI", 8, QFont.Weight.Medium)
         self._hud_font = QFont("Segoe UI", 9, QFont.Weight.DemiBold)
 
         self._timer = QTimer(self)
@@ -60,6 +66,9 @@ class DinoEspOverlay(QWidget):
         show_boxes: Optional[bool] = None,
         only_when_focused: Optional[bool] = None,
         hide_dead: Optional[bool] = None,
+        only_special: Optional[bool] = None,
+        show_chests: Optional[bool] = None,
+        show_chest_contents: Optional[bool] = None,
         species_filters: object = _UNSET,
     ) -> None:
         if max_distance is not None:
@@ -70,6 +79,12 @@ class DinoEspOverlay(QWidget):
             self._only_when_focused = bool(only_when_focused)
         if hide_dead is not None:
             self._hide_dead = bool(hide_dead)
+        if only_special is not None:
+            self._only_special = bool(only_special)
+        if show_chests is not None:
+            self._show_chests = bool(show_chests)
+        if show_chest_contents is not None:
+            self._show_chest_contents = bool(show_chest_contents)
         if species_filters is not _UNSET:
             self._species_filters = set(species_filters) if species_filters is not None else None  # type: ignore[arg-type]
 
@@ -123,6 +138,8 @@ class DinoEspOverlay(QWidget):
             max_distance=self._max_distance,
             hide_dead=self._hide_dead,
             species_filters=self._species_filters,
+            only_special=self._only_special,
+            show_chests=self._show_chests,
         )
         if not self.isVisible():
             self.show()
@@ -142,9 +159,9 @@ class DinoEspOverlay(QWidget):
         p.setFont(self._font)
         fm = p.fontMetrics()
 
-        # Draw farthest first so closer dinos render cleanly on top
+        # Draw farthest first, and always draw special/rare dinos on top of normal dinos
         sorted_dinos: list[DinoEntry] = sorted(
-            self._frame.dinos, key=lambda d: d.distance, reverse=True
+            self._frame.dinos, key=lambda d: (d.is_special, -d.distance)
         )
 
         for dino in sorted_dinos:
@@ -175,7 +192,7 @@ class DinoEspOverlay(QWidget):
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRect(box_rect)
 
-                p.setPen(QPen(col, 1.5))
+                p.setPen(QPen(col, 2.5 if (dino.is_special and not dino.is_dead) else 1.5))
                 p.drawRect(box_rect)
 
                 sx = cx
@@ -199,20 +216,118 @@ class DinoEspOverlay(QWidget):
             th = fm.height() + 4
             pill = QRectF(sx - tw / 2.0, label_y - th, tw, th)
 
-            p.setPen(QPen(col, 1.0))
-            p.setBrush(QColor(15, 19, 26, 185))
+            p.setPen(QPen(col, 1.5 if dino.is_special else 1.0))
+            p.setBrush(QColor(15, 19, 26, 200 if dino.is_special else 185))
             p.drawRoundedRect(pill, 4.0, 4.0)
 
-            p.setPen(QColor("#F9FAFB"))
+            p.setPen(QColor("#FDE68A") if (dino.is_special and not dino.is_dead) else QColor("#F9FAFB"))
             p.drawText(pill, Qt.AlignmentFlag.AlignCenter, label)
+
+        # Draw loot crates (chests) and optionally their live item contents
+        visible_chests = 0
+        if self._show_chests and self._frame.chests:
+            chest_col = QColor(CHEST_COLOR_HEX)
+            p.setFont(self._item_font)
+            item_fm = p.fontMetrics()
+            sorted_chests: list[ChestEntry] = sorted(
+                self._frame.chests, key=lambda c: -c.distance
+            )
+            for chest in sorted_chests:
+                if self._show_boxes:
+                    rect_coords = project_aabb_screen_rect(
+                        chest.x, chest.y, chest.z, 0.7, 0.0, 0.9, vp, w, h
+                    )
+                    if rect_coords is None:
+                        continue
+                    left, top, right, bottom = rect_coords
+                    box_w = max(12.0, right - left)
+                    box_h = max(12.0, bottom - top)
+                    cx = (left + right) / 2.0
+                    box_rect = QRectF(cx - box_w / 2.0, top, box_w, box_h)
+
+                    p.setPen(QPen(QColor(0, 0, 0, 170), 3.0))
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawRect(box_rect)
+
+                    p.setPen(QPen(chest_col, 1.8))
+                    p.drawRect(box_rect)
+
+                    sx = cx
+                    label_y = top - 5.0
+                else:
+                    base_pt = project_world_to_screen(chest.x, chest.y, chest.z, vp, w, h)
+                    if base_pt is None:
+                        continue
+                    sx, sy = base_pt
+                    p.setPen(QPen(QColor(0, 0, 0, 180), 1.5))
+                    p.setBrush(chest_col)
+                    p.drawRect(QRectF(sx - 4.0, sy - 4.0, 8.0, 8.0))
+                    label_y = sy - 10.0
+
+                visible_chests += 1
+
+                p.setFont(self._font)
+                header = f"Kiste ({len(chest.items)}) [{int(round(chest.distance))}m]"
+                if self._show_chest_contents and chest.items:
+                    lines = list(chest.items[:8])
+                    if len(chest.items) > 8:
+                        lines.append(f"+{len(chest.items) - 8} weitere...")
+                    max_w = max(
+                        fm.horizontalAdvance(header),
+                        *(item_fm.horizontalAdvance(f"• {ln}") for ln in lines),
+                    )
+                    card_w = max_w + 14
+                    header_h = fm.height() + 4
+                    line_h = item_fm.height() + 1
+                    card_h = header_h + 4 + len(lines) * line_h + 4
+                    card_rect = QRectF(sx - card_w / 2.0, label_y - card_h, card_w, card_h)
+
+                    p.setPen(QPen(chest_col, 1.2))
+                    p.setBrush(QColor(12, 20, 28, 205))
+                    p.drawRoundedRect(card_rect, 5.0, 5.0)
+
+                    p.setPen(QColor("#A5F3FC"))
+                    header_rect = QRectF(card_rect.left() + 6, card_rect.top() + 2, card_w - 12, header_h)
+                    p.drawText(header_rect, Qt.AlignmentFlag.AlignCenter, header)
+
+                    p.setPen(QPen(QColor(34, 211, 238, 90), 1.0))
+                    sep_y = card_rect.top() + header_h + 2
+                    p.drawLine(
+                        int(card_rect.left() + 5),
+                        int(sep_y),
+                        int(card_rect.right() - 5),
+                        int(sep_y),
+                    )
+
+                    p.setFont(self._item_font)
+                    p.setPen(QColor("#E0F2FE"))
+                    cur_y = sep_y + 3
+                    for ln in lines:
+                        ln_rect = QRectF(card_rect.left() + 7, cur_y, card_w - 14, line_h)
+                        p.drawText(
+                            ln_rect,
+                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                            f"• {ln}",
+                        )
+                        cur_y += line_h
+                else:
+                    tw = fm.horizontalAdvance(header) + 10
+                    th = fm.height() + 4
+                    pill = QRectF(sx - tw / 2.0, label_y - th, tw, th)
+                    p.setPen(QPen(chest_col, 1.2))
+                    p.setBrush(QColor(12, 20, 28, 195))
+                    p.drawRoundedRect(pill, 4.0, 4.0)
+                    p.setPen(QColor("#A5F3FC"))
+                    p.drawText(pill, Qt.AlignmentFlag.AlignCenter, header)
 
         # Compact HUD badge in top-left corner
         p.setFont(self._hud_font)
         hud_fm = p.fontMetrics()
         range_txt = "Alle" if self._max_distance <= 0 else f"{int(self._max_distance)}m"
+        chest_hud = f" | Kisten: {visible_chests}/{len(self._frame.chests)}" if self._show_chests else ""
         hud_text = (
             f"Dino-ESP | Aktiv: {len(self._frame.dinos)} | "
-            f"Sichtbar: {visible_count} | Max: {range_txt}"
+            f"Sichtbar: {visible_count}{chest_hud} | Max: {range_txt}"
         )
         hw = hud_fm.horizontalAdvance(hud_text) + 16
         hh = hud_fm.height() + 8

@@ -41,6 +41,12 @@ from ..core.trainer_cheats import (
     disable_cheat,
 )
 from ..core.trainer_memory import MemoryError, ProcessHandle, find_process_by_name
+from ..core.world_live import (
+    read_live_world_env,
+    set_live_time_frozen,
+    set_live_time_of_day,
+    set_live_weather_severity,
+)
 from ..utils.trainer_hotkeys import GlobalHotkeyManager, format_qt_key_event
 from ..utils.trainer_sound import SoundFeedback
 from .esp_overlay import DinoEspOverlay
@@ -379,6 +385,9 @@ class CheatsView(QWidget):
         self._esp_show_boxes: bool = True
         self._esp_only_focused: bool = True
         self._esp_hide_dead: bool = False
+        self._esp_only_special: bool = False
+        self._esp_show_chests: bool = False
+        self._esp_show_chest_contents: bool = True
         self._esp_species_filters: set[str] = set(SPECIES_META.keys())
         self._load_config()
 
@@ -390,6 +399,9 @@ class CheatsView(QWidget):
             show_boxes=self._esp_show_boxes,
             only_when_focused=self._esp_only_focused,
             hide_dead=self._esp_hide_dead,
+            only_special=self._esp_only_special,
+            show_chests=self._esp_show_chests,
+            show_chest_contents=self._esp_show_chest_contents,
             species_filters=self._esp_species_filters,
         )
 
@@ -434,6 +446,9 @@ class CheatsView(QWidget):
         self._esp_show_boxes = bool(data.get("esp_show_boxes", True))
         self._esp_only_focused = bool(data.get("esp_only_focused", True))
         self._esp_hide_dead = bool(data.get("esp_hide_dead", False))
+        self._esp_only_special = bool(data.get("esp_only_special", False))
+        self._esp_show_chests = bool(data.get("esp_show_chests", False))
+        self._esp_show_chest_contents = bool(data.get("esp_show_chest_contents", True))
         saved_species = data.get("esp_species_filters")
         if isinstance(saved_species, list):
             self._esp_species_filters = {str(s) for s in saved_species if str(s) in SPECIES_META}
@@ -460,6 +475,9 @@ class CheatsView(QWidget):
                 "esp_show_boxes": self._esp_show_boxes,
                 "esp_only_focused": self._esp_only_focused,
                 "esp_hide_dead": self._esp_hide_dead,
+                "esp_only_special": self._esp_only_special,
+                "esp_show_chests": self._esp_show_chests,
+                "esp_show_chest_contents": self._esp_show_chest_contents,
                 "esp_species_filters": sorted(self._esp_species_filters),
                 "hotkeys": self._hotkeys,
                 "params": self._param_values,
@@ -629,6 +647,26 @@ class CheatsView(QWidget):
         self._esp_hide_dead_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
         self._esp_hide_dead_chk.toggled.connect(lambda _: self._on_esp_options_changed())
         esp_opts_row.addWidget(self._esp_hide_dead_chk)
+
+        self._esp_chests_chk = QCheckBox("Kisten anzeigen")
+        self._esp_chests_chk.setChecked(self._esp_show_chests)
+        self._esp_chests_chk.setStyleSheet("color: #22D3EE; font-size: 11px; font-weight: 600;")
+        self._esp_chests_chk.setToolTip(
+            "Zeigt alle gespawnten, noch nicht geleerten Ausrüstungs-Kisten im 3D-ESP an."
+        )
+        self._esp_chests_chk.toggled.connect(lambda _: self._on_esp_options_changed())
+        esp_opts_row.addWidget(self._esp_chests_chk)
+
+        self._esp_chest_contents_chk = QCheckBox("Kisten-Inhalt anzeigen")
+        self._esp_chest_contents_chk.setChecked(self._esp_show_chest_contents)
+        self._esp_chest_contents_chk.setEnabled(self._esp_show_chests)
+        self._esp_chest_contents_chk.setStyleSheet("color: #A5F3FC; font-size: 11px;")
+        self._esp_chest_contents_chk.setToolTip(
+            "Listet alle Items und Stückzahlen direkt über jeder angezeigten Kiste auf."
+        )
+        self._esp_chest_contents_chk.toggled.connect(lambda _: self._on_esp_options_changed())
+        esp_opts_row.addWidget(self._esp_chest_contents_chk)
+
         esp_opts_row.addStretch(1)
         esp_root.addLayout(esp_opts_row)
 
@@ -664,6 +702,22 @@ class CheatsView(QWidget):
         btn_none_sp.clicked.connect(lambda: self._set_all_species_checked(False))
         esp_filter_row.addWidget(btn_none_sp)
 
+        self._esp_special_btn = QPushButton("★ Nur Spezial")
+        self._esp_special_btn.setCheckable(True)
+        self._esp_special_btn.setChecked(self._esp_only_special)
+        self._esp_special_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._esp_special_btn.setToolTip(
+            "Zeigt im ESP und beim Teleportieren nur seltene / Spezial-Varianten der ausgewählten Dino-Arten."
+        )
+        self._esp_special_btn.setStyleSheet(
+            "QPushButton { background-color: #1F242C; color: #F59E0B; border: 1px solid #5B4318; "
+            "border-radius: 5px; padding: 2px 9px; font-size: 10px; font-weight: 700; }"
+            "QPushButton:hover { background-color: #2A251A; border-color: #F59E0B; }"
+            "QPushButton:checked { background-color: #F59E0B; color: #111827; border: 1px solid #FDE68A; }"
+        )
+        self._esp_special_btn.toggled.connect(lambda _: self._on_esp_options_changed())
+        esp_filter_row.addWidget(self._esp_special_btn)
+
         esp_filter_row.addStretch(1)
         esp_root.addLayout(esp_filter_row)
 
@@ -690,6 +744,159 @@ class CheatsView(QWidget):
         esp_root.addLayout(esp_tp_row)
 
         cards_layout.addWidget(self._esp_card)
+
+        # Live World & Weather Controls Section
+        world_sec = QLabel("WELT & WETTER (LIVE)")
+        world_sec.setObjectName("sectionHeader")
+        cards_layout.addWidget(world_sec)
+
+        self._world_card = QFrame()
+        self._world_card.setObjectName("cheatCard")
+        self._world_card.setProperty("active", False)
+        world_root = QVBoxLayout(self._world_card)
+        world_root.setContentsMargins(14, 10, 14, 10)
+        world_root.setSpacing(8)
+
+        world_top = QHBoxLayout()
+        world_top.setSpacing(10)
+        world_txt = QVBoxLayout()
+        world_txt.setSpacing(1)
+        world_name = QLabel("Tageszeit & Wetter (Live im Spiel)")
+        world_name.setObjectName("cheatName")
+        world_desc = QLabel(
+            "Ändert Uhrzeit und Wetterstärke (Sonne bis Sturm) direkt im laufenden Spiel."
+        )
+        world_desc.setObjectName("cheatDesc")
+        world_txt.addWidget(world_name)
+        world_txt.addWidget(world_desc)
+        world_top.addLayout(world_txt, stretch=1)
+
+        self._world_sync_btn = QPushButton("Werte lesen")
+        self._world_sync_btn.setObjectName("cheatsActionBtn")
+        self._world_sync_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._world_sync_btn.setToolTip("Liest aktuelle Uhrzeit & Wetterstärke aus dem Spiel.")
+        self._world_sync_btn.clicked.connect(self._sync_live_world_env)
+        world_top.addWidget(self._world_sync_btn)
+        world_root.addLayout(world_top)
+
+        # Time of Day row
+        tod_row = QHBoxLayout()
+        tod_row.setSpacing(8)
+        tod_lbl = QLabel("Tageszeit")
+        tod_lbl.setObjectName("paramLabel")
+        tod_lbl.setFixedWidth(96)
+        tod_row.addWidget(tod_lbl)
+
+        self._live_time_slider = NoWheelSlider(Qt.Orientation.Horizontal)
+        self._live_time_slider.setRange(0, 2399)
+        self._live_time_slider.setValue(1200)
+        tod_row.addWidget(self._live_time_slider, stretch=1)
+
+        self._live_time_spin = NoWheelDoubleSpinBox()
+        self._live_time_spin.setRange(0.0, 23.99)
+        self._live_time_spin.setSingleStep(0.5)
+        self._live_time_spin.setDecimals(2)
+        self._live_time_spin.setSuffix(" Uhr")
+        self._live_time_spin.setValue(12.0)
+        tod_row.addWidget(self._live_time_spin)
+
+        def on_live_time_slider(val: int) -> None:
+            hrs = val / 100.0
+            self._live_time_spin.blockSignals(True)
+            self._live_time_spin.setValue(hrs)
+            self._live_time_spin.blockSignals(False)
+            self._apply_live_time(hrs)
+
+        def on_live_time_spin(hrs: float) -> None:
+            self._live_time_slider.blockSignals(True)
+            self._live_time_slider.setValue(int(round(hrs * 100)))
+            self._live_time_slider.blockSignals(False)
+            self._apply_live_time(hrs)
+
+        self._live_time_slider.valueChanged.connect(on_live_time_slider)
+        self._live_time_spin.valueChanged.connect(on_live_time_spin)
+        world_root.addLayout(tod_row)
+
+        tod_presets = QHBoxLayout()
+        tod_presets.setContentsMargins(104, 0, 0, 0)
+        tod_presets.setSpacing(6)
+        for label, hrs in (
+            ("Morgen 06:00", 6.0),
+            ("Mittag 12:00", 12.0),
+            ("Abend 18:00", 18.0),
+            ("Nacht 00:00", 0.0),
+        ):
+            btn = QPushButton(label)
+            btn.setObjectName("cheatsActionBtn")
+            btn.setStyleSheet("padding: 2px 8px; font-size: 10px;")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda _=False, h=hrs: self._live_time_spin.setValue(h))
+            tod_presets.addWidget(btn)
+
+        self._live_time_freeze_chk = QCheckBox("Zeit einfrieren")
+        self._live_time_freeze_chk.setStyleSheet("color: #CBD5E1; font-size: 11px; margin-left: 8px;")
+        self._live_time_freeze_chk.toggled.connect(self._on_toggle_time_freeze)
+        tod_presets.addWidget(self._live_time_freeze_chk)
+        tod_presets.addStretch(1)
+        world_root.addLayout(tod_presets)
+
+        # Weather Severity row
+        weather_row = QHBoxLayout()
+        weather_row.setSpacing(8)
+        weather_lbl = QLabel("Wetterstärke")
+        weather_lbl.setObjectName("paramLabel")
+        weather_lbl.setFixedWidth(96)
+        weather_row.addWidget(weather_lbl)
+
+        self._live_weather_slider = NoWheelSlider(Qt.Orientation.Horizontal)
+        self._live_weather_slider.setRange(0, 200)
+        self._live_weather_slider.setValue(100)
+        weather_row.addWidget(self._live_weather_slider, stretch=1)
+
+        self._live_weather_spin = NoWheelDoubleSpinBox()
+        self._live_weather_spin.setRange(0.0, 2.0)
+        self._live_weather_spin.setSingleStep(0.1)
+        self._live_weather_spin.setDecimals(2)
+        self._live_weather_spin.setValue(1.0)
+        weather_row.addWidget(self._live_weather_spin)
+
+        def on_live_weather_slider(val: int) -> None:
+            sev = val / 100.0
+            self._live_weather_spin.blockSignals(True)
+            self._live_weather_spin.setValue(sev)
+            self._live_weather_spin.blockSignals(False)
+            self._apply_live_weather(sev)
+
+        def on_live_weather_spin(sev: float) -> None:
+            self._live_weather_slider.blockSignals(True)
+            self._live_weather_slider.setValue(int(round(sev * 100)))
+            self._live_weather_slider.blockSignals(False)
+            self._apply_live_weather(sev)
+
+        self._live_weather_slider.valueChanged.connect(on_live_weather_slider)
+        self._live_weather_spin.valueChanged.connect(on_live_weather_spin)
+        world_root.addLayout(weather_row)
+
+        weather_presets = QHBoxLayout()
+        weather_presets.setContentsMargins(104, 0, 0, 0)
+        weather_presets.setSpacing(6)
+        for label, sev in (
+            ("Klar / Sonnig (0.0)", 0.0),
+            ("Leicht (0.5)", 0.5),
+            ("Normal (1.0)", 1.0),
+            ("Regen (1.5)", 1.5),
+            ("Sturm (2.0)", 2.0),
+        ):
+            btn = QPushButton(label)
+            btn.setObjectName("cheatsActionBtn")
+            btn.setStyleSheet("padding: 2px 8px; font-size: 10px;")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda _=False, s=sev: self._live_weather_spin.setValue(s))
+            weather_presets.addWidget(btn)
+        weather_presets.addStretch(1)
+        world_root.addLayout(weather_presets)
+
+        cards_layout.addWidget(self._world_card)
 
         current_category: Optional[str] = None
         for spec in CHEATS:
@@ -756,6 +963,7 @@ class CheatsView(QWidget):
             proc.get_module(TARGET_EXE)
             self._proc = proc
             self._update_proc_badge(connected=True, pid=pid)
+            self._sync_live_world_env(silent=True)
             self._set_status(f"Cheats bereit: Verbunden mit {TARGET_EXE} (PID {pid}).")
         except MemoryError as exc:
             self._update_proc_badge(connected=False)
@@ -820,6 +1028,10 @@ class CheatsView(QWidget):
         self._esp_show_boxes = self._esp_boxes_chk.isChecked()
         self._esp_only_focused = self._esp_focus_chk.isChecked()
         self._esp_hide_dead = self._esp_hide_dead_chk.isChecked()
+        self._esp_only_special = self._esp_special_btn.isChecked()
+        self._esp_show_chests = self._esp_chests_chk.isChecked()
+        self._esp_show_chest_contents = self._esp_chest_contents_chk.isChecked()
+        self._esp_chest_contents_chk.setEnabled(self._esp_show_chests)
         self._esp_species_filters = {
             sp_key for sp_key, chk in self._esp_species_checks.items() if chk.isChecked()
         }
@@ -828,9 +1040,73 @@ class CheatsView(QWidget):
             show_boxes=self._esp_show_boxes,
             only_when_focused=self._esp_only_focused,
             hide_dead=self._esp_hide_dead,
+            only_special=self._esp_only_special,
+            show_chests=self._esp_show_chests,
+            show_chest_contents=self._esp_show_chest_contents,
             species_filters=self._esp_species_filters,
         )
         self._save_config()
+
+    def _sync_live_world_env(self, silent: bool = False) -> None:
+        if self._proc is None or not self._proc.is_alive():
+            if not silent:
+                self._set_status("Spiel nicht verbunden (thehunterprimal.exe).", is_error=True)
+            return
+        env = read_live_world_env(self._proc)
+        if env is None:
+            if not silent:
+                self._set_status("Welt-/Wetterdaten konnten nicht gelesen werden.", is_error=True)
+            return
+        self._live_time_spin.blockSignals(True)
+        self._live_time_slider.blockSignals(True)
+        self._live_time_spin.setValue(min(23.99, env.time_of_day))
+        self._live_time_slider.setValue(int(round(min(23.99, env.time_of_day) * 100)))
+        self._live_time_spin.blockSignals(False)
+        self._live_time_slider.blockSignals(False)
+
+        self._live_time_freeze_chk.blockSignals(True)
+        self._live_time_freeze_chk.setChecked(env.time_scale <= 0.001)
+        self._live_time_freeze_chk.blockSignals(False)
+
+        sev = min(2.0, max(0.0, env.weather_severity))
+        self._live_weather_spin.blockSignals(True)
+        self._live_weather_slider.blockSignals(True)
+        self._live_weather_spin.setValue(sev)
+        self._live_weather_slider.setValue(int(round(sev * 100)))
+        self._live_weather_spin.blockSignals(False)
+        self._live_weather_slider.blockSignals(False)
+
+        if not silent:
+            self._set_status(
+                f"Live gelesen: Tageszeit {env.time_of_day:.2f} Uhr, Wetterstärke {env.weather_severity:.2f}."
+            )
+
+    def _apply_live_time(self, hours: float) -> None:
+        if self._proc is None or not self._proc.is_alive():
+            return
+        try:
+            set_live_time_of_day(self._proc, hours)
+            self._set_status(f"Tageszeit auf {hours:.2f} Uhr gesetzt.")
+        except MemoryError as exc:
+            self._set_status(str(exc), is_error=True)
+
+    def _on_toggle_time_freeze(self, frozen: bool) -> None:
+        if self._proc is None or not self._proc.is_alive():
+            return
+        try:
+            set_live_time_frozen(self._proc, frozen)
+            self._set_status("Tageszeit eingefroren." if frozen else "Tageszeit läuft wieder normal.")
+        except MemoryError as exc:
+            self._set_status(str(exc), is_error=True)
+
+    def _apply_live_weather(self, severity: float) -> None:
+        if self._proc is None or not self._proc.is_alive():
+            return
+        try:
+            set_live_weather_severity(self._proc, severity)
+            self._set_status(f"Wetterstärke auf {severity:.2f} gesetzt.")
+        except MemoryError as exc:
+            self._set_status(str(exc), is_error=True)
 
     def _on_teleport_selected_dinos(self) -> None:
         if self._proc is None or not self._proc.is_alive():
@@ -847,16 +1123,11 @@ class CheatsView(QWidget):
                 species_filters=self._esp_species_filters,
                 max_distance=self._esp_max_distance,
                 include_dead=False,
+                only_special=self._esp_only_special,
             )
-            if count == 0 and self._esp_species_filters == {"animal.quetzalcoatlus_agent"}:
-                self._sound.play_error()
-                self._set_status(
-                    "Flugsaurier (Quetzalcoatlus) nutzen einen Flug-Controller und können nicht teleportiert werden.",
-                    is_error=True,
-                )
-            else:
-                self._sound.play_enable()
-                self._set_status(f"{count} ausgewählte(r) Dino(s) vor dich teleportiert.")
+            self._sound.play_enable()
+            sp_txt = " Spezial-" if self._esp_only_special else " ausgewählte(r) "
+            self._set_status(f"{count}{sp_txt}Dino(s) vor dich teleportiert.")
         except Exception as exc:
             self._sound.play_error()
             self._set_status(f"Dino-Teleport fehlgeschlagen: {exc}", is_error=True)

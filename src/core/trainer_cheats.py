@@ -213,15 +213,17 @@ def _enable_unlimited_ammo(proc: ProcessHandle, _params: dict[str, float]) -> Ac
 
 
 # ---------------------------------------------------------------------------
-# 5. speedhack v.3
+# 5. Speedhack (Glitch-Free Horizontal Velocity)
 # ---------------------------------------------------------------------------
 def _enable_speedhack(proc: ProcessHandle, params: dict[str, float]) -> ActiveCheatState:
-    addr = proc.aob_scan_module(
-        TARGET_MODULE, "D9 45 08 D9 54 24 18 8B 0D 00 32 26 01 D9 E8"
+    base = proc.aob_scan_module(
+        TARGET_MODULE,
+        "D9 47 08 88 44 24 50 D9 5C 24 68 88 8C 24 90 00 00 00",
     )
+    patch_addr = base + 0x0B  # mov byte ptr [esp+0x90], cl (7 bytes)
     patch_len = 7
-    orig = proc.read_bytes(addr, patch_len)
-    ret_addr = addr + patch_len
+    orig = proc.read_bytes(patch_addr, patch_len)
+    ret_addr = patch_addr + patch_len
 
     cave = proc.alloc(0x1000)
     speed_mult_addr = cave
@@ -232,17 +234,26 @@ def _enable_speedhack(proc: ProcessHandle, params: dict[str, float]) -> ActiveCh
     try:
         proc.write_float(speed_mult_addr, speed_val)
         asm = f"""
-            fld dword ptr [ebp+0x08]
-            cmp dword ptr [ebx-0xE0], 0x00CFD20C
-            jne code_lbl
+            mov byte ptr [esp+0x90], cl
+            push eax
+            mov eax, dword ptr [ebx+0x0C]
+            test eax, eax
+            je done_speed
+            cmp dword ptr [eax], 0x00CFD20C
+            jne done_speed
+            fld dword ptr [esp+0x64]
             fmul dword ptr [0x{speed_mult_addr:X}]
-        code_lbl:
-            fst dword ptr [esp+0x18]
+            fstp dword ptr [esp+0x64]
+            fld dword ptr [esp+0x6C]
+            fmul dword ptr [0x{speed_mult_addr:X}]
+            fstp dword ptr [esp+0x6C]
+        done_speed:
+            pop eax
             jmp 0x{ret_addr:X}
         """
         proc.write_bytes(code_addr, assemble_x86(asm, code_addr))
-        proc.write_bytes(addr, make_jmp_patch(addr, code_addr, patch_len))
-        state.patches.append((addr, orig))
+        proc.write_bytes(patch_addr, make_jmp_patch(patch_addr, code_addr, patch_len))
+        state.patches.append((patch_addr, orig))
         return state
     except Exception:
         _rollback(proc, state)
@@ -250,40 +261,146 @@ def _enable_speedhack(proc: ProcessHandle, params: dict[str, float]) -> ActiveCh
 
 
 # ---------------------------------------------------------------------------
-# 6. MaxSlope deactivated
+# 6. MaxSlope Deactivated + 90-Degree Wall Climb
 # ---------------------------------------------------------------------------
 def _enable_max_slope(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
-    base = proc.aob_scan_module(
+    slope_base = proc.aob_scan_module(
         TARGET_MODULE,
         "8B 45 08 D9 44 24 04 8B 88 84 00 00 00 D9 99 A4 00 00 00 8B E5 5D C2 08 00",
     )
-    patch_addr = base + 0x0D
-    patch_len = 6
-    orig = proc.read_bytes(patch_addr, patch_len)
-    ret_addr = patch_addr + patch_len
+    vel_base = proc.aob_scan_module(
+        TARGET_MODULE,
+        "8D 4C 24 30 51 8B 8B 84 00 00 00 E8 40 56 30 00",
+    )
+
+    slope_patch = slope_base + 0x0D  # fstp dword ptr [ecx+0xA4] (6 bytes)
+    slope_len = 6
+    orig_slope = proc.read_bytes(slope_patch, slope_len)
+    ret_slope = slope_patch + slope_len
+
+    vel_patch = vel_base + 0x05  # mov ecx, dword ptr [ebx+0x84] (6 bytes)
+    vel_len = 6
+    orig_vel = proc.read_bytes(vel_patch, vel_len)
+    ret_vel = vel_patch + vel_len
 
     cave = proc.alloc(0x1000)
+    # Float constants stored at cave + 0x00..0x1F
+    c_min_speed_sq = cave + 0x00   # 0.25f
+    c_max_wall_ny = cave + 0x04    # 0.65f  (slopes > ~49 deg up to 90 deg walls)
+    c_min_wall_ny = cave + 0x08    # -0.35f (ignore ceilings)
+    c_push_dot = cave + 0x0C       # -0.15f (must be moving into the wall)
+    c_climb_scale = cave + 0x10    # 1.15f
+    c_climb_min = cave + 0x14      # 6.0f
+    c_climb_max = cave + 0x18      # 40.0f
+
+    slope_code = cave + 0x30
+    climb_code = cave + 0x80
+
     state = ActiveCheatState(allocs=[cave])
     try:
-        asm = f"""
+        consts = struct.pack(
+            "<fffffff", 0.25, 0.65, -0.35, -0.15, 1.15, 6.0, 40.0
+        )
+        proc.write_bytes(cave, consts)
+
+        asm_slope = f"""
             push edx
             mov edx, dword ptr [eax+0x0C]
             test edx, edx
-            je not_player
+            je not_player_slope
             cmp dword ptr [edx], 0x00CFD20C
-            jne not_player
+            jne not_player_slope
             pop edx
             fstp st(0)
             mov dword ptr [ecx+0xA4], 0xBF800000
-            jmp 0x{ret_addr:X}
-        not_player:
+            jmp 0x{ret_slope:X}
+        not_player_slope:
             pop edx
             fstp dword ptr [ecx+0xA4]
-            jmp 0x{ret_addr:X}
+            jmp 0x{ret_slope:X}
         """
-        proc.write_bytes(cave, assemble_x86(asm, cave))
-        proc.write_bytes(patch_addr, make_jmp_patch(patch_addr, cave, patch_len))
-        state.patches.append((patch_addr, orig))
+
+        asm_climb = f"""
+            mov ecx, dword ptr [ebx+0x84]
+            push eax
+            push edx
+            push esi
+            push edi
+
+            mov eax, dword ptr [ebx+0x0C]
+            test eax, eax
+            je done_climb
+            cmp dword ptr [eax], 0x00CFD20C
+            jne done_climb
+
+            mov edx, dword ptr [esp+0x10]
+            movss xmm0, dword ptr [edx]
+            movss xmm1, dword ptr [edx+0x08]
+            movss xmm2, xmm0
+            mulss xmm2, xmm2
+            movss xmm3, xmm1
+            mulss xmm3, xmm3
+            addss xmm2, xmm3
+            comiss xmm2, dword ptr [0x{c_min_speed_sq:X}]
+            jbe done_climb
+
+            mov esi, dword ptr [ecx+0x74]
+            test esi, esi
+            je done_climb
+            mov edi, dword ptr [ecx+0x78]
+            test edi, edi
+            jle done_climb
+            cmp edi, 64
+            jle loop_contacts
+            mov edi, 64
+
+        loop_contacts:
+            movss xmm3, dword ptr [esi+0x14]
+            comiss xmm3, dword ptr [0x{c_max_wall_ny:X}]
+            jae next_contact
+            comiss xmm3, dword ptr [0x{c_min_wall_ny:X}]
+            jbe next_contact
+
+            movss xmm3, dword ptr [esi+0x10]
+            mulss xmm3, xmm0
+            movss xmm4, dword ptr [esi+0x18]
+            mulss xmm4, xmm1
+            addss xmm3, xmm4
+            comiss xmm3, dword ptr [0x{c_push_dot:X}]
+            jp next_contact
+            jae next_contact
+
+            sqrtss xmm2, xmm2
+            mulss xmm2, dword ptr [0x{c_climb_scale:X}]
+            maxss xmm2, dword ptr [0x{c_climb_min:X}]
+            minss xmm2, dword ptr [0x{c_climb_max:X}]
+            movss xmm3, dword ptr [edx+0x04]
+            comiss xmm2, xmm3
+            jbe done_climb
+            movss dword ptr [edx+0x04], xmm2
+            jmp done_climb
+
+        next_contact:
+            add esi, 0x50
+            dec edi
+            jne loop_contacts
+
+        done_climb:
+            pop edi
+            pop esi
+            pop edx
+            pop eax
+            jmp 0x{ret_vel:X}
+        """
+
+        proc.write_bytes(slope_code, assemble_x86(asm_slope, slope_code))
+        proc.write_bytes(climb_code, assemble_x86(asm_climb, climb_code))
+
+        proc.write_bytes(slope_patch, make_jmp_patch(slope_patch, slope_code, slope_len))
+        state.patches.append((slope_patch, orig_slope))
+
+        proc.write_bytes(vel_patch, make_jmp_patch(vel_patch, climb_code, vel_len))
+        state.patches.append((vel_patch, orig_vel))
         return state
     except Exception:
         _rollback(proc, state)
@@ -637,13 +754,19 @@ def _enable_one_hit_kill(proc: ProcessHandle, _params: dict[str, float]) -> Acti
 
 
 def _enable_freeze_dinos(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
-    """Freeze dinosaur movement on all 3 axes (X, Y, Z)."""
+    """Freeze dinosaur movement on all 3 axes (ground dinos + flying Quetzalcoatlus)."""
     addr_speed = proc.aob_scan_module(
         TARGET_MODULE, "89 96 34 01 00 00 74 58 D9 86 38 01 00 00 8B 44 24 1C"
+    )
+    flt_base = proc.aob_scan_module(
+        TARGET_MODULE, "80 BB A4 00 00 00 00 0F 84 28 06 00 00 80 7B 28 00"
     )
     patch_len = 6
     orig_speed = proc.read_bytes(addr_speed, patch_len)
     ret_addr = addr_speed + patch_len
+
+    flt_patch = flt_base + 0x07  # je +0x628 (0F 84 28 06 00 00) -> jmp +0x629; nop (E9 29 06 00 00 90)
+    orig_flt = proc.read_bytes(flt_patch, 6)
 
     cave_speed = proc.alloc(0x1000)
     state = ActiveCheatState(allocs=[cave_speed])
@@ -657,6 +780,9 @@ def _enable_freeze_dinos(proc: ProcessHandle, _params: dict[str, float]) -> Acti
         proc.write_bytes(cave_speed, assemble_x86(asm_speed, cave_speed))
         proc.write_bytes(addr_speed, make_jmp_patch(addr_speed, cave_speed, patch_len))
         state.patches.append((addr_speed, orig_speed))
+
+        proc.write_bytes(flt_patch, b"\xE9\x29\x06\x00\x00\x90")
+        state.patches.append((flt_patch, orig_flt))
         return state
     except Exception:
         _rollback(proc, state)
@@ -774,8 +900,8 @@ CHEATS: list[CheatSpec] = [
     ),
     CheatSpec(
         id="max_slope",
-        name="MaxSlope Deactivated",
-        description="Ermöglicht das Besteigen beliebig steiler Hänge.",
+        name="MaxSlope & Wandklettern",
+        description="Ermöglicht das Hochlaufen beliebiger Steigungen und 90°-Wände.",
         category="Bewegung & Welt",
         default_hotkey="Ctrl+F5",
         enable_fn=_enable_max_slope,

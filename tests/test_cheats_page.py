@@ -8,7 +8,10 @@ import struct
 from src.core.dino_esp import (
     ADDR_ANIMAL_MANAGER_PTR,
     ADDR_CAMERA_MANAGER_PTR,
+    ADDR_CHEST_SPAWN_SYSTEM_PTR,
     DinoEspReader,
+    FLAG_ANIMAL_HARVESTED,
+    OFF_ANIMAL_FLAGS,
     OFF_ANIMAL_HEALTH,
     OFF_ANIMAL_MGR_POP,
     OFF_ANIMAL_POS,
@@ -19,9 +22,24 @@ from src.core.dino_esp import (
     OFF_BUCKET_SPECIES_DEF,
     OFF_CAM_POS,
     OFF_CAM_VIEW_PROJ,
+    OFF_CHEST_ITEM_NAME_STR,
+    OFF_CHEST_ITEM_QTY,
+    OFF_CHEST_ITEMS_BEGIN,
+    OFF_CHEST_ITEMS_END,
+    OFF_CHEST_POS,
+    OFF_CSS_GROUP_POINTS_BEGIN,
+    OFF_CSS_GROUP_POINTS_END,
+    OFF_CSS_GROUPS_BEGIN,
+    OFF_CSS_GROUPS_END,
+    OFF_CSS_POINT_CTRL,
+    OFF_CSS_POINT_PTR,
+    OFF_CSS_POINT_SPAWNED,
     OFF_POP_BUCKETS_BEGIN,
     OFF_POP_BUCKETS_END,
     OFF_SPECIES_NAME_BUF,
+    SIZE_CHEST_ITEM,
+    SIZE_CSS_GROUP,
+    SIZE_CSS_POINT,
     project_aabb_screen_rect,
     project_world_to_screen,
     teleport_dinos_to_player,
@@ -46,8 +64,9 @@ class FakeProcessHandle:
             (0x00030000, "8B 8B 34 01 00 00 8B C1 C1 E8 08 83 E8 01 C1 E0 08 33 C1"),
             (0x00040000, "51 56 8B 70 2C 57 8B 7E 50 57 E8 61 62 58 00 8B 4C 24 18 8B 54 24 14"),
             (0x00050000, "8B 7C 24 4C 29 7B 04 68 84 54 CE 00 8D 4C 24 28"),
-            (0x00060000, "D9 45 08 D9 54 24 18 8B 0D 00 32 26 01 D9 E8"),
+            (0x00060000, "D9 47 08 88 44 24 50 D9 5C 24 68 88 8C 24 90 00 00 00"),
             (0x00070000, "8B 45 08 D9 44 24 04 8B 88 84 00 00 00 D9 99 A4 00 00 00 8B E5 5D C2 08 00"),
+            (0x00071000, "8D 4C 24 30 51 8B 8B 84 00 00 00 E8 40 56 30 00"),
             (0x00080000, "8B FB B9 10 00 00 00 8B F0 F3 A5 5F 5E 5B 8B E5 5D"),
             (0x00090000, "D9 81 C0 01 00 00 D9 81 BC 01 00 00 DC C8 D9 C1"),
             (0x000A0000, "DD D8 8B C1 D9 80 B8 01 00 00 83 EC 08 D9 5C 24 04"),
@@ -57,6 +76,7 @@ class FakeProcessHandle:
             (0x000E0000, "55 8B EC 83 E4 F8 81 EC 8C 00 00 00 8B 45 0C 8B 40 04"),
             (0x000F0000, "B8 0A 00 00 00 39 85 8C 12 00 00 0F 84 AB 04 00 00"),
             (0x00100000, "89 96 34 01 00 00 74 58 D9 86 38 01 00 00 8B 44 24 1C"),
+            (0x001581AF, "80 BB A4 00 00 00 00 0F 84 28 06 00 00 80 7B 28 00"),
             (0x002CE3A0, "D9 96 A8 00 00 00"),
             (0x0028280E, "83 FD 02 0F 94 C2 52 E8 E6 1A 00 00"),
             (0x00282771, "83 7C 24 0C 02 8B 4F 04 8D 04 9B 8A 5C 81 08 75 41"),
@@ -181,7 +201,7 @@ def test_dino_esp_reader_and_projection() -> None:
     proc.write_u32(bucket + OFF_BUCKET_DINOS_END, 0x1A000104)
     proc.write_u32(0x1A000100, dino)
     proc.write_bytes(dino + OFF_ANIMAL_POS, struct.pack("<3f", 0.0, 0.0, 50.0))
-    proc.write_u32(dino + OFF_ANIMAL_VARIATION, 10)  # special variation
+    proc.write_u32(dino + OFF_ANIMAL_VARIATION, 1)  # normal/common variation
     proc.write_bytes(dino + OFF_ANIMAL_HEALTH, struct.pack("<f", 5000.0))
 
     reader = DinoEspReader()
@@ -193,6 +213,22 @@ def test_dino_esp_reader_and_projection() -> None:
     assert frame.dinos[0].is_dead is False
     assert abs(frame.dinos[0].distance - 50.0) < 0.01
 
+    # Rare/special variation (0 or >=2) -> highlighted as special & filtered by only_special
+    frame_only_sp_normal = reader.read_frame(
+        proc, max_distance=200.0, hide_dead=True, only_special=True  # type: ignore[arg-type]
+    )
+    assert frame_only_sp_normal is not None and len(frame_only_sp_normal.dinos) == 0
+
+    proc.write_u32(dino + OFF_ANIMAL_VARIATION, 0)
+    frame_sp = reader.read_frame(
+        proc, max_distance=200.0, hide_dead=True, only_special=True  # type: ignore[arg-type]
+    )
+    assert frame_sp is not None and len(frame_sp.dinos) == 1 and frame_sp.dinos[0].is_special is True
+    proc.write_u32(dino + OFF_ANIMAL_VARIATION, 2)
+    frame_sp2 = reader.read_frame(proc, max_distance=200.0, hide_dead=True)  # type: ignore[arg-type]
+    assert frame_sp2 is not None and frame_sp2.dinos[0].is_special is True
+    proc.write_u32(dino + OFF_ANIMAL_VARIATION, 1)
+
     # Mark dino dead (health = 0.0) -> hidden when hide_dead=True, gray when hide_dead=False
     proc.write_bytes(dino + OFF_ANIMAL_HEALTH, struct.pack("<f", 0.0))
     frame_hidden = reader.read_frame(proc, max_distance=200.0, hide_dead=True)  # type: ignore[arg-type]
@@ -200,6 +236,12 @@ def test_dino_esp_reader_and_projection() -> None:
 
     frame_dead = reader.read_frame(proc, max_distance=200.0, hide_dead=False)  # type: ignore[arg-type]
     assert frame_dead is not None and len(frame_dead.dinos) == 1 and frame_dead.dinos[0].is_dead is True
+
+    # Mark dead dino as harvested -> always hidden even when hide_dead=False
+    proc.write_u32(dino + OFF_ANIMAL_FLAGS, FLAG_ANIMAL_HARVESTED)
+    frame_harvested = reader.read_frame(proc, max_distance=200.0, hide_dead=False)  # type: ignore[arg-type]
+    assert frame_harvested is not None and len(frame_harvested.dinos) == 0
+    proc.write_u32(dino + OFF_ANIMAL_FLAGS, 0)
     # Multi-species filter check (combination set)
     frame_trex = reader.read_frame(
         proc,
@@ -215,6 +257,56 @@ def test_dino_esp_reader_and_projection() -> None:
         species_filters={"animal.triceratops_agent"},  # type: ignore[arg-type]
     )
     assert frame_other is not None and len(frame_other.dinos) == 0
+
+    # Chest ESP reading (spawned chest with SSO + heap item names, unspawned skipped)
+    css_ptr = 0x12535F00
+    groups_base = 0x1D000000
+    pts_base = 0x1D001000
+    sp_ptr = 0x1D002000
+    sp_ctrl = 0x1D002500
+    items_base = 0x1D003000
+    heap_str = 0x1D004000
+
+    proc.write_u32(ADDR_CHEST_SPAWN_SYSTEM_PTR, css_ptr)
+    proc.write_u32(css_ptr + OFF_CSS_GROUPS_BEGIN, groups_base)
+    proc.write_u32(css_ptr + OFF_CSS_GROUPS_END, groups_base + SIZE_CSS_GROUP)
+    proc.write_u32(groups_base + OFF_CSS_GROUP_POINTS_BEGIN, pts_base)
+    proc.write_u32(groups_base + OFF_CSS_GROUP_POINTS_END, pts_base + 2 * SIZE_CSS_POINT)
+
+    # Point 0: spawned chest at (0, 0, 80)
+    proc.write_bytes(pts_base + OFF_CSS_POINT_SPAWNED, b"\x01")
+    proc.write_u32(pts_base + OFF_CSS_POINT_PTR, sp_ptr)
+    proc.write_u32(pts_base + OFF_CSS_POINT_CTRL, sp_ctrl)
+    proc.write_u32(sp_ctrl + 4, 1)  # use_count = 1
+    proc.write_bytes(sp_ptr + OFF_CHEST_POS, struct.pack("<3f", 0.0, 0.0, 80.0))
+    proc.write_u32(sp_ptr + OFF_CHEST_ITEMS_BEGIN, items_base)
+    proc.write_u32(sp_ptr + OFF_CHEST_ITEMS_END, items_base + 2 * SIZE_CHEST_ITEM)
+
+    # Item 0: SSO string "Longbow" (len=7, cap=15, qty=-2)
+    proc.write_bytes(items_base + OFF_CHEST_ITEM_NAME_STR, b"Longbow\x00")
+    proc.write_u32(items_base + OFF_CHEST_ITEM_NAME_STR + 0x10, 7)
+    proc.write_u32(items_base + OFF_CHEST_ITEM_NAME_STR + 0x14, 15)
+    proc.write_bytes(items_base + OFF_CHEST_ITEM_QTY, struct.pack("<i", -2))
+
+    # Item 1: Heap string ".700 Rifle Ammo" (len=15, cap=31, qty=4)
+    it1 = items_base + SIZE_CHEST_ITEM
+    ammo_bytes = b".700 Rifle Ammo\x00"
+    proc.write_bytes(heap_str, ammo_bytes)
+    proc.write_u32(it1 + OFF_CHEST_ITEM_NAME_STR, heap_str)
+    proc.write_u32(it1 + OFF_CHEST_ITEM_NAME_STR + 0x10, len(ammo_bytes) - 1)
+    proc.write_u32(it1 + OFF_CHEST_ITEM_NAME_STR + 0x14, 31)
+    proc.write_bytes(it1 + OFF_CHEST_ITEM_QTY, struct.pack("<i", 4))
+
+    # Point 1: unspawned (flag=0) -> must be ignored
+    proc.write_bytes(pts_base + SIZE_CSS_POINT + OFF_CSS_POINT_SPAWNED, b"\x00")
+
+    frame_chests = reader.read_frame(
+        proc, max_distance=200.0, hide_dead=True, show_chests=True  # type: ignore[arg-type]
+    )
+    assert frame_chests is not None
+    assert len(frame_chests.chests) == 1
+    assert abs(frame_chests.chests[0].distance - 80.0) < 0.01
+    assert frame_chests.chests[0].items == ("Longbow", ".700 Rifle Ammo x4")
 
     # Teleport selected alive dino to player
     proc.write_bytes(dino + OFF_ANIMAL_HEALTH, struct.pack("<f", 5000.0))
@@ -251,3 +343,55 @@ def test_dino_esp_reader_and_projection() -> None:
     assert aabb_rect is not None
     left, top, right, bottom = aabb_rect
     assert right > left and bottom > top
+
+
+def test_live_world_time_and_weather() -> None:
+    from src.core.world_live import (
+        ADDR_LANDSCAPE_MANAGER_PTR,
+        ADDR_WORLD_TIME_PTR,
+        OFF_LANDSCAPE_SKY_PTR,
+        OFF_SKY_WEATHER_PTR,
+        OFF_WEATHER_SEVERITY,
+        OFF_WEATHER_TARGET_SEV,
+        OFF_WEATHER_TRANS_ACTIVE,
+        OFF_WORLD_TIME_HOURS,
+        OFF_WORLD_TIME_SCALE,
+        read_live_world_env,
+        set_live_time_frozen,
+        set_live_time_of_day,
+        set_live_weather_severity,
+    )
+
+    proc = FakeProcessHandle()
+    wt_ptr = 0x12462F70
+    lm_ptr = 0x1248D750
+    sky_ptr = 0x187B44F0
+    w_ptr = 0x187BE6B0
+
+    proc.write_u32(ADDR_WORLD_TIME_PTR, wt_ptr)
+    proc.write_float(wt_ptr + OFF_WORLD_TIME_HOURS, 6.5)
+    proc.write_float(wt_ptr + OFF_WORLD_TIME_SCALE, 12.0)
+
+    proc.write_u32(ADDR_LANDSCAPE_MANAGER_PTR, lm_ptr)
+    proc.write_u32(lm_ptr + OFF_LANDSCAPE_SKY_PTR, sky_ptr)
+    proc.write_u32(sky_ptr + OFF_SKY_WEATHER_PTR, w_ptr)
+    proc.write_float(w_ptr + OFF_WEATHER_SEVERITY, 1.0)
+    proc.write_bytes(w_ptr + OFF_WEATHER_TRANS_ACTIVE, b"\x01")
+
+    env = read_live_world_env(proc)  # type: ignore[arg-type]
+    assert env is not None
+    assert abs(env.time_of_day - 6.5) < 1e-4
+    assert abs(env.time_scale - 12.0) < 1e-4
+    assert abs(env.weather_severity - 1.0) < 1e-4
+
+    set_live_time_of_day(proc, 14.25)  # type: ignore[arg-type]
+    set_live_time_frozen(proc, True)  # type: ignore[arg-type]
+    set_live_weather_severity(proc, 0.0)  # type: ignore[arg-type]
+
+    env2 = read_live_world_env(proc)  # type: ignore[arg-type]
+    assert env2 is not None
+    assert abs(env2.time_of_day - 14.25) < 1e-4
+    assert abs(env2.time_scale - 0.0) < 1e-4
+    assert abs(env2.weather_severity - 0.0) < 1e-4
+    assert abs(proc.read_float(w_ptr + OFF_WEATHER_TARGET_SEV) - 0.0) < 1e-4
+    assert proc.read_bytes(w_ptr + OFF_WEATHER_TRANS_ACTIVE, 1) == b"\x00"

@@ -6,7 +6,7 @@ import ctypes
 import ctypes.wintypes as wintypes
 import math
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 from .trainer_memory import MemoryError, ProcessHandle
@@ -14,6 +14,7 @@ from .trainer_memory import MemoryError, ProcessHandle
 # Fixed 32-bit manager pointers in thehunterprimal.exe
 ADDR_CAMERA_MANAGER_PTR = 0x012631EC
 ADDR_ANIMAL_MANAGER_PTR = 0x01263220
+ADDR_CHEST_SPAWN_SYSTEM_PTR = 0x01263244
 
 OFF_CAM_POS = 0x70
 OFF_CAM_VIEW_PROJ = 0x100
@@ -30,17 +31,39 @@ OFF_SPECIES_NAME_BUF = 0x10
 OFF_SPECIES_NAME_LEN = 0x20
 
 OFF_ANIMAL_POS_NORM_PTR = 0x11FC  # pointer to normalized [0..1] world coords (nx, nz, nx, nz)
+OFF_ANIMAL_FLIGHT_PTR = 0x1200    # pointer to Quetzalcoatlus flight-spline state
+OFF_ANIMAL_FLAGS = 0x121C         # uint32 bitfield (bit 0x80 = spawned, bit 0x200 = harvested)
+FLAG_ANIMAL_HARVESTED = 0x00000200
 OFF_ANIMAL_GENDER = 0x1234        # uint32 (0 / 1)
-OFF_ANIMAL_VARIATION = 0x128C     # uint32 (1 = normal, >1 = special/rare variation)
 OFF_ANIMAL_HEALTH = 0x134C        # float (> 0.0 = alive, <= 0.0 = dead)
+OFF_ANIMAL_VARIATION = 0x141C     # uint32 (1 = normal/common, 0 or >=2 = rare/special/primal)
 OFF_ANIMAL_POS_PREV = 0x1458      # 3x float (X, Y, Z)
 OFF_ANIMAL_POS = 0x1464           # 3x float (X, Y, Z)
+
+# CChestSpawnSystem / CChestSpawnPoint offsets
+OFF_CSS_GROUPS_BEGIN = 0x108
+OFF_CSS_GROUPS_END = 0x10C
+SIZE_CSS_GROUP = 0x44
+OFF_CSS_GROUP_POINTS_BEGIN = 0x30
+OFF_CSS_GROUP_POINTS_END = 0x34
+SIZE_CSS_POINT = 0x24
+OFF_CSS_POINT_SPAWNED = 0x00      # uint8 (1 = spawned)
+OFF_CSS_POINT_PTR = 0x14          # CChestSpawnPoint*
+OFF_CSS_POINT_CTRL = 0x18         # boost::sp_counted_impl_p* (+0x04 = use_count > 0)
+OFF_CHEST_POS = 0x74              # 3x float (X, Y, Z) in 4x4 transform matrix
+OFF_CHEST_ITEMS_BEGIN = 0xF0      # std::vector<ChestItem> begin
+OFF_CHEST_ITEMS_END = 0xF4        # std::vector<ChestItem> end
+SIZE_CHEST_ITEM = 0x28            # 40 bytes per item entry
+OFF_CHEST_ITEM_NAME_STR = 0x04    # MSVC8 std::string (+0x00 buf/ptr, +0x10 len, +0x14 cap)
+OFF_CHEST_ITEM_ID = 0x1C          # uint32 item_id
+OFF_CHEST_ITEM_QTY = 0x24         # int32 stack quantity (> 0 = stack count, -2 = single item)
 
 WORLD_MAP_HALF = 16384.0
 WORLD_MAP_SIZE = 32768.0
 
 SPECIAL_COLOR_HEX = "#F59E0B"  # Gold/Amber for special variations
 DEAD_COLOR_HEX = "#6B7280"     # Gray for dead dinos (if shown)
+CHEST_COLOR_HEX = "#22D3EE"    # Cyan for equipment/supply crates
 
 # (display_name, color_hex, radius_xz_meters, y_min_offset, y_max_offset)
 SPECIES_META: dict[str, tuple[str, str, float, float, float]] = {
@@ -101,10 +124,21 @@ class DinoEntry:
 
 
 @dataclass(frozen=True)
+class ChestEntry:
+    ptr: int
+    x: float
+    y: float
+    z: float
+    distance: float
+    items: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class EspFrame:
     camera_pos: tuple[float, float, float]
     view_proj: tuple[float, ...]
     dinos: list[DinoEntry]
+    chests: list[ChestEntry] = field(default_factory=list)
 
 
 def format_species_name(species_key: str) -> tuple[str, str, float, float, float]:
@@ -128,6 +162,26 @@ def _read_std_string_32(proc: ProcessHandle, base_addr: int) -> str:
     else:
         raw = proc.read_bytes(base_addr, length)
     return raw.split(b"\x00", 1)[0].decode("ascii", errors="ignore")
+
+
+def _read_msvc8_string_from_buf(proc: ProcessHandle, buf: bytes, offset: int) -> str:
+    """Decode an MSVC8 std::string (+0x00 buf/ptr, +0x10 len, +0x14 cap) from a pre-read buffer."""
+    if offset + 0x18 > len(buf):
+        return ""
+    length, cap = struct.unpack_from("<II", buf, offset + 0x10)
+    if length == 0 or length > 128:
+        return ""
+    if cap >= 16:
+        ptr = struct.unpack_from("<I", buf, offset)[0]
+        if ptr < 0x10000:
+            return ""
+        try:
+            raw = proc.read_bytes(ptr, length)
+        except MemoryError:
+            return ""
+    else:
+        raw = buf[offset : offset + min(length, 16)]
+    return raw.split(b"\x00", 1)[0].decode("ascii", errors="ignore").strip()
 
 
 def project_world_to_screen(
@@ -227,12 +281,110 @@ class DinoEspReader:
     def clear_cache(self) -> None:
         self._species_cache.clear()
 
+    def _read_chests(
+        self,
+        proc: ProcessHandle,
+        cam_pos: tuple[float, float, float],
+        max_distance: float,
+    ) -> list[ChestEntry]:
+        """Read all currently spawned, non-empty loot crates from CChestSpawnSystem."""
+        try:
+            css_ptr = proc.read_u32(ADDR_CHEST_SPAWN_SYSTEM_PTR)
+            if css_ptr < 0x10000:
+                return []
+            g_begin = proc.read_u32(css_ptr + OFF_CSS_GROUPS_BEGIN)
+            g_end = proc.read_u32(css_ptr + OFF_CSS_GROUPS_END)
+            if g_begin < 0x10000 or g_end <= g_begin or (g_end - g_begin) > 512 * SIZE_CSS_GROUP:
+                return []
+            groups_raw = proc.read_bytes(g_begin, g_end - g_begin)
+        except MemoryError:
+            return []
+
+        cx, cy, cz = cam_pos
+        chests: list[ChestEntry] = []
+        g_count = len(groups_raw) // SIZE_CSS_GROUP
+
+        for gi in range(g_count):
+            g_off = gi * SIZE_CSS_GROUP
+            p_begin, p_end = struct.unpack_from("<II", groups_raw, g_off + OFF_CSS_GROUP_POINTS_BEGIN)
+            if p_begin < 0x10000 or p_end <= p_begin or (p_end - p_begin) > 256 * SIZE_CSS_POINT:
+                continue
+            try:
+                pts_raw = proc.read_bytes(p_begin, p_end - p_begin)
+            except MemoryError:
+                continue
+
+            p_count = len(pts_raw) // SIZE_CSS_POINT
+            for pi in range(p_count):
+                p_off = pi * SIZE_CSS_POINT
+                if pts_raw[p_off + OFF_CSS_POINT_SPAWNED] != 1:
+                    continue
+                sp_ptr, sp_ctrl = struct.unpack_from("<II", pts_raw, p_off + OFF_CSS_POINT_PTR)
+                if sp_ptr < 0x10000 or sp_ctrl < 0x10000:
+                    continue
+                try:
+                    if proc.read_u32(sp_ctrl + 4) == 0:
+                        continue
+                    x, y, z = struct.unpack("<3f", proc.read_bytes(sp_ptr + OFF_CHEST_POS, 12))
+                except MemoryError:
+                    continue
+
+                if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+                    continue
+                if abs(x) < 1.0 and abs(z) < 1.0:
+                    continue
+                dist = math.sqrt((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2)
+                if max_distance > 0.0 and dist > max_distance:
+                    continue
+
+                try:
+                    i_begin, i_end = struct.unpack("<II", proc.read_bytes(sp_ptr + OFF_CHEST_ITEMS_BEGIN, 8))
+                except MemoryError:
+                    continue
+                if i_begin < 0x10000 or i_end <= i_begin or (i_end - i_begin) > 64 * SIZE_CHEST_ITEM:
+                    continue
+                try:
+                    items_raw = proc.read_bytes(i_begin, i_end - i_begin)
+                except MemoryError:
+                    continue
+
+                items_list: list[str] = []
+                i_count = len(items_raw) // SIZE_CHEST_ITEM
+                for ki in range(i_count):
+                    it_off = ki * SIZE_CHEST_ITEM
+                    name = _read_msvc8_string_from_buf(proc, items_raw, it_off + OFF_CHEST_ITEM_NAME_STR)
+                    if not name:
+                        continue
+                    qty = struct.unpack_from("<i", items_raw, it_off + OFF_CHEST_ITEM_QTY)[0]
+                    if 0 < qty < 10000:
+                        items_list.append(f"{name} x{qty}")
+                    else:
+                        items_list.append(name)
+
+                if not items_list:
+                    continue
+
+                chests.append(
+                    ChestEntry(
+                        ptr=sp_ptr,
+                        x=x,
+                        y=y,
+                        z=z,
+                        distance=dist,
+                        items=tuple(items_list),
+                    )
+                )
+
+        return chests
+
     def read_frame(
         self,
         proc: ProcessHandle,
         max_distance: float = 0.0,
         hide_dead: bool = False,
         species_filters: Optional[set[str]] = None,
+        only_special: bool = False,
+        show_chests: bool = False,
     ) -> Optional[EspFrame]:
         try:
             cam_ptr = proc.read_u32(ADDR_CAMERA_MANAGER_PTR)
@@ -287,9 +439,13 @@ class DinoEspReader:
                         x, y, z = struct.unpack("<3f", proc.read_bytes(d_ptr + OFF_ANIMAL_POS, 12))
                         variation = proc.read_u32(d_ptr + OFF_ANIMAL_VARIATION)
                         health = proc.read_float(d_ptr + OFF_ANIMAL_HEALTH)
+                        flags = proc.read_u32(d_ptr + OFF_ANIMAL_FLAGS)
                     except MemoryError:
                         continue
                     is_dead = (not math.isfinite(health)) or (health <= 0.0)
+                    is_harvested = bool(flags & FLAG_ANIMAL_HARVESTED)
+                    if is_dead and is_harvested:
+                        continue
                     if hide_dead and is_dead:
                         continue
                     if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
@@ -300,8 +456,10 @@ class DinoEspReader:
                     dist = math.sqrt(dx * dx + dy * dy + dz * dz)
                     if max_distance > 0.0 and dist > max_distance:
                         continue
-                    is_special = False
-                    entry_color = DEAD_COLOR_HEX if is_dead else color_hex
+                    is_special = variation != 1
+                    if only_special and not is_special:
+                        continue
+                    entry_color = DEAD_COLOR_HEX if is_dead else (SPECIAL_COLOR_HEX if is_special else color_hex)
                     dinos.append(
                         DinoEntry(
                             ptr=d_ptr,
@@ -321,9 +479,46 @@ class DinoEspReader:
                         )
                     )
 
-            return EspFrame(camera_pos=cam_pos, view_proj=view_proj, dinos=dinos)
+            chests = self._read_chests(proc, cam_pos, max_distance) if show_chests else []
+            return EspFrame(camera_pos=cam_pos, view_proj=view_proj, dinos=dinos, chests=chests)
         except MemoryError:
             return None
+
+
+def _teleport_quetzalcoatlus_flight(
+    proc: ProcessHandle, dino_ptr: int, tx: float, ty: float, tz: float
+) -> None:
+    """Shift a Quetzalcoatlus's flight-spline waypoints, cached points, and transform to (tx, ty, tz)."""
+    flt_ptr = proc.read_u32(dino_ptr + OFF_ANIMAL_FLIGHT_PTR)
+    if flt_ptr < 0x10000:
+        return
+
+    cur_x, cur_y, cur_z = struct.unpack("<3f", proc.read_bytes(flt_ptr + 0x8C, 12))
+    if not (math.isfinite(cur_x) and math.isfinite(cur_y) and math.isfinite(cur_z)):
+        return
+    dx, dy, dz = tx - cur_x, ty - cur_y, tz - cur_z
+
+    # Shift all spline control points (std::vector<vec4> at +0x1C..+0x20, 16 bytes per point)
+    vec_begin = proc.read_u32(flt_ptr + 0x1C)
+    vec_end = proc.read_u32(flt_ptr + 0x20)
+    if vec_begin >= 0x10000 and vec_end > vec_begin and (vec_end - vec_begin) <= 256 * 16:
+        num_pts = (vec_end - vec_begin) // 16
+        raw = proc.read_bytes(vec_begin, num_pts * 16)
+        shifted = bytearray()
+        for i in range(num_pts):
+            px, py, pz, pw = struct.unpack_from("<4f", raw, i * 16)
+            shifted.extend(struct.pack("<4f", px + dx, py + dy, pz + dz, pw))
+        proc.write_bytes(vec_begin, bytes(shifted))
+
+    # Shift flight bounding box (+0x4C min, +0x58 max) and cached spline points (+0x68, +0x74, +0x80)
+    for vec3_off in (0x4C, 0x58, 0x68, 0x74, 0x80):
+        vx, vy, vz = struct.unpack("<3f", proc.read_bytes(flt_ptr + vec3_off, 12))
+        proc.write_bytes(flt_ptr + vec3_off, struct.pack("<3f", vx + dx, vy + dy, vz + dz))
+
+    # Update current flight position (+0x8C) and 4x4 transform matrix translation (+0xD8)
+    new_pos = struct.pack("<3f", tx, ty, tz)
+    proc.write_bytes(flt_ptr + 0x8C, new_pos)
+    proc.write_bytes(flt_ptr + 0xD8, new_pos)
 
 
 def teleport_dinos_to_player(
@@ -332,6 +527,7 @@ def teleport_dinos_to_player(
     max_distance: float = 0.0,
     include_dead: bool = False,
     forward_distance: float = 20.0,
+    only_special: bool = False,
 ) -> int:
     """Teleport all ESP-selected dinosaurs to a spot in front of the player's camera."""
     cam_ptr = proc.read_u32(ADDR_CAMERA_MANAGER_PTR)
@@ -353,6 +549,7 @@ def teleport_dinos_to_player(
         max_distance=max_distance,
         hide_dead=not include_dead,
         species_filters=species_filters,
+        only_special=only_special,
     )
     if frame is None or not frame.dinos:
         return 0
@@ -362,9 +559,6 @@ def teleport_dinos_to_player(
 
     count = 0
     for idx, dino in enumerate(frame.dinos):
-        # Quetzalcoatlus uses CFloatingAnimalController (spline flight) which overrides world pos every frame
-        if dino.species_key == "animal.quetzalcoatlus_agent":
-            continue
         # Spread multiple dinos in small concentric rings so they don't stack identically
         if idx == 0:
             tx, tz = base_tx, base_tz
@@ -375,15 +569,20 @@ def teleport_dinos_to_player(
             tx = base_tx + math.cos(angle) * radius
             tz = base_tz + math.sin(angle) * radius
 
+        is_quetzal = dino.species_key == "animal.quetzalcoatlus_agent"
+        ty = (cy + 6.0) if is_quetzal else cy
+
+        if is_quetzal:
+            _teleport_quetzalcoatlus_flight(proc, dino.ptr, tx, ty, tz)
+
         nx = max(0.001, min(0.999, (tx + WORLD_MAP_HALF) / WORLD_MAP_SIZE))
         nz = max(0.001, min(0.999, (WORLD_MAP_HALF - tz) / WORLD_MAP_SIZE))
 
         norm_ptr = proc.read_u32(dino.ptr + OFF_ANIMAL_POS_NORM_PTR)
-        if norm_ptr < 0x10000:
-            continue
-        proc.write_bytes(norm_ptr, struct.pack("<4f", nx, nz, nx, nz))
-        proc.write_bytes(dino.ptr + OFF_ANIMAL_POS_PREV, struct.pack("<3f", tx, cy, tz))
-        proc.write_bytes(dino.ptr + OFF_ANIMAL_POS, struct.pack("<3f", tx, cy, tz))
+        if norm_ptr >= 0x10000:
+            proc.write_bytes(norm_ptr, struct.pack("<4f", nx, nz, nx, nz))
+        proc.write_bytes(dino.ptr + OFF_ANIMAL_POS_PREV, struct.pack("<3f", tx, ty, tz))
+        proc.write_bytes(dino.ptr + OFF_ANIMAL_POS, struct.pack("<3f", tx, ty, tz))
         count += 1
 
     return count

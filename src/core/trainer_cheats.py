@@ -636,8 +636,80 @@ def _enable_one_hit_kill(proc: ProcessHandle, _params: dict[str, float]) -> Acti
         raise
 
 
+def _enable_freeze_dinos(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
+    """Freeze dinosaur movement (root-motion + AI coords) and prevent aggression/attacks."""
+    addr_speed = proc.aob_scan_module(
+        TARGET_MODULE, "89 96 34 01 00 00 74 58 D9 86 38 01 00 00 8B 44 24 1C"
+    )
+    addr_move = proc.aob_scan_module(
+        TARGET_MODULE, "8B 10 8B 8E FC 11 00 00 89 11 8B 50 04 89 51 04"
+    )
+    addr_state = proc.aob_scan_module(
+        TARGET_MODULE, "8B 45 0C 83 F8 0D 74 26 3B 83 8C 12 00 00 74 1E 83 F8 0A"
+    )
+    addr_aggro = proc.aob_scan_module(
+        TARGET_MODULE, "B8 0A 00 00 00 39 85 8C 12 00 00 0F 84 AB 04 00 00"
+    )
+    addr_atk = proc.aob_scan_module(
+        TARGET_MODULE, "55 8B EC 83 E4 F8 81 EC 8C 00 00 00 8B 45 0C 8B 40 04"
+    )
+
+    orig_speed = proc.read_bytes(addr_speed, 6)
+    orig_move = proc.read_bytes(addr_move, 2)
+    orig_state = proc.read_bytes(addr_state, 6)
+    orig_aggro = proc.read_bytes(addr_aggro, 5)
+    orig_atk = proc.read_bytes(addr_atk, 3)
+
+    cave_speed = proc.alloc(0x1000)
+    cave_state = proc.alloc(0x1000)
+    state = ActiveCheatState(allocs=[cave_speed, cave_state])
+    try:
+        # 1. User's 0x007A6C3F patch: zero out movement/step value [esi+0x134]
+        asm_speed = f"""
+            mov dword ptr [esi+0x134], 0
+            jmp 0x{addr_speed + 6:X}
+        """
+        proc.write_bytes(cave_speed, assemble_x86(asm_speed, cave_speed))
+
+        asm_state = f"""
+            mov eax, dword ptr [ebp+0x0C]
+            cmp eax, 6
+            je state_ok
+            cmp eax, 0x0D
+            je state_ok
+            mov eax, 1
+        state_ok:
+            cmp eax, 0x0D
+            jmp 0x{addr_state + 6:X}
+        """
+        proc.write_bytes(cave_state, assemble_x86(asm_state, cave_state))
+
+        proc.write_bytes(addr_speed, make_jmp_patch(addr_speed, cave_speed, 6))
+        state.patches.append((addr_speed, orig_speed))
+
+        # 2. Skip writing new movement coordinates into CAnimal+0x11FC (jmp +0x1F -> 0x005E4364)
+        proc.write_bytes(addr_move, b"\xEB\x1F")
+        state.patches.append((addr_move, orig_move))
+
+        # 3. Force AI state to 1 (Idle) unless Dead/Ragdoll (6) or 0x0D
+        proc.write_bytes(addr_state, make_jmp_patch(addr_state, cave_state, 6))
+        state.patches.append((addr_state, orig_state))
+
+        # 4. Force inline aggro state assignment (mov eax, 0x0A -> mov eax, 1)
+        proc.write_bytes(addr_aggro, b"\xB8\x01\x00\x00\x00")
+        state.patches.append((addr_aggro, orig_aggro))
+
+        # 5. Disable CAnimalAttackHandler::OnAttack (__stdcall 2 args -> ret 8)
+        proc.write_bytes(addr_atk, b"\xC2\x08\x00")
+        state.patches.append((addr_atk, orig_atk))
+        return state
+    except Exception:
+        _rollback(proc, state)
+        raise
+
+
 # ---------------------------------------------------------------------------
-# Registry of all 10 cheats (grouped logically)
+# Registry of all 11 cheats (grouped logically)
 # ---------------------------------------------------------------------------
 CHEATS: list[CheatSpec] = [
     # --- Charakter & Überleben ---
@@ -756,5 +828,13 @@ CHEATS: list[CheatSpec] = [
         category="Kampf",
         default_hotkey="Ctrl+F10",
         enable_fn=_enable_one_hit_kill,
+    ),
+    CheatSpec(
+        id="freeze_dinos",
+        name="Dinos einfrieren & Friedlich",
+        description="Friert die Bewegung aller Dinos ein und verhindert Aggression & Angriffe.",
+        category="Kampf",
+        default_hotkey="-",
+        enable_fn=_enable_freeze_dinos,
     ),
 ]

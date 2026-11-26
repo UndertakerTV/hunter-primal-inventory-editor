@@ -20,6 +20,7 @@ from PyQt6.QtCore import (
 )
 from PyQt6.QtGui import QColor, QKeyEvent, QPainter, QWheelEvent
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QDoubleSpinBox,
     QFrame,
     QHBoxLayout,
@@ -31,6 +32,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from ..core.dino_esp import SPECIES_META, teleport_dinos_to_player
 from ..core.trainer_cheats import (
     CHEATS,
     ActiveCheatState,
@@ -41,6 +43,7 @@ from ..core.trainer_cheats import (
 from ..core.trainer_memory import MemoryError, ProcessHandle, find_process_by_name
 from ..utils.trainer_hotkeys import GlobalHotkeyManager, format_qt_key_event
 from ..utils.trainer_sound import SoundFeedback
+from .esp_overlay import DinoEspOverlay
 
 TARGET_EXE = "thehunterprimal.exe"
 
@@ -366,14 +369,29 @@ class CheatsView(QWidget):
 
         self._config_path = self._get_config_path()
         self._hotkeys: dict[str, str] = {c.id: c.default_hotkey for c in CHEATS}
+        self._hotkeys["esp_3d"] = "Ctrl+F11"
+        self._hotkeys["esp_tp"] = "Ctrl+F12"
         self._param_values: dict[str, dict[str, float]] = {
             c.id: {p.key: p.default_val for p in c.live_params} for c in CHEATS
         }
         self._sound_enabled = True
+        self._esp_max_distance: float = 500.0
+        self._esp_show_boxes: bool = True
+        self._esp_only_focused: bool = True
+        self._esp_hide_dead: bool = False
+        self._esp_species_filters: set[str] = set(SPECIES_META.keys())
         self._load_config()
 
         self._sound = SoundFeedback(enabled=self._sound_enabled)
         self._hotkey_mgr: Optional[GlobalHotkeyManager] = None
+        self._esp_overlay = DinoEspOverlay(lambda: self._proc)
+        self._esp_overlay.set_options(
+            max_distance=self._esp_max_distance,
+            show_boxes=self._esp_show_boxes,
+            only_when_focused=self._esp_only_focused,
+            hide_dead=self._esp_hide_dead,
+            species_filters=self._esp_species_filters,
+        )
 
         self._build_ui()
 
@@ -412,6 +430,13 @@ class CheatsView(QWidget):
         except Exception:
             return
         self._sound_enabled = bool(data.get("sound_enabled", True))
+        self._esp_max_distance = float(data.get("esp_max_distance", 500.0))
+        self._esp_show_boxes = bool(data.get("esp_show_boxes", True))
+        self._esp_only_focused = bool(data.get("esp_only_focused", True))
+        self._esp_hide_dead = bool(data.get("esp_hide_dead", False))
+        saved_species = data.get("esp_species_filters")
+        if isinstance(saved_species, list):
+            self._esp_species_filters = {str(s) for s in saved_species if str(s) in SPECIES_META}
         saved_hk = data.get("hotkeys", {})
         for cid, hk in saved_hk.items():
             if cid in self._hotkeys and isinstance(hk, str):
@@ -431,6 +456,11 @@ class CheatsView(QWidget):
             self._config_path.parent.mkdir(parents=True, exist_ok=True)
             payload = {
                 "sound_enabled": self._sound_enabled,
+                "esp_max_distance": self._esp_max_distance,
+                "esp_show_boxes": self._esp_show_boxes,
+                "esp_only_focused": self._esp_only_focused,
+                "esp_hide_dead": self._esp_hide_dead,
+                "esp_species_filters": sorted(self._esp_species_filters),
                 "hotkeys": self._hotkeys,
                 "params": self._param_values,
             }
@@ -498,6 +528,169 @@ class CheatsView(QWidget):
         cards_layout.setContentsMargins(0, 0, 4, 0)
         cards_layout.setSpacing(8)
 
+        # Dino-ESP 3D Overlay Section
+        esp_sec = QLabel("DINO-ESP (3D-OVERLAY)")
+        esp_sec.setObjectName("sectionHeader")
+        cards_layout.addWidget(esp_sec)
+
+        self._esp_card = QFrame()
+        self._esp_card.setObjectName("cheatCard")
+        self._esp_card.setProperty("active", False)
+        esp_root = QVBoxLayout(self._esp_card)
+        esp_root.setContentsMargins(14, 10, 14, 10)
+        esp_root.setSpacing(8)
+
+        esp_top = QHBoxLayout()
+        esp_top.setSpacing(10)
+
+        self._esp_toggle = ToggleSwitch()
+        self._esp_toggle.toggled.connect(self._on_toggle_esp)
+        esp_top.addWidget(self._esp_toggle)
+
+        esp_txt = QVBoxLayout()
+        esp_txt.setSpacing(1)
+        esp_name = QLabel("Dino-ESP 3D-Overlay (Fenster / Borderless)")
+        esp_name.setObjectName("cheatName")
+        esp_desc = QLabel(
+            "Zeigt alle gespawnten Dinos (T-Rex, Raptor, Triceratops, Quetzalcoatlus) inkl. Entfernung direkt im Spiel an."
+        )
+        esp_desc.setObjectName("cheatDesc")
+        esp_desc.setWordWrap(True)
+        esp_txt.addWidget(esp_name)
+        esp_txt.addWidget(esp_desc)
+        esp_top.addLayout(esp_txt, stretch=1)
+
+        self._esp_hotkey_btn = QPushButton(self._hotkeys.get("esp_3d", "Ctrl+F11"))
+        self._esp_hotkey_btn.setObjectName("hotkeyBtn")
+        self._esp_hotkey_btn.setProperty("listening", False)
+        self._esp_hotkey_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._esp_hotkey_btn.setToolTip("Klicken, um ESP-Hotkey zu ändern")
+        self._esp_hotkey_btn.clicked.connect(lambda: self._start_hotkey_capture("esp_3d"))
+        esp_top.addWidget(self._esp_hotkey_btn)
+
+        esp_root.addLayout(esp_top)
+
+        esp_dist_row = QHBoxLayout()
+        esp_dist_row.setContentsMargins(56, 0, 0, 0)
+        esp_dist_row.setSpacing(8)
+        dist_lbl = QLabel("Max. Distanz")
+        dist_lbl.setObjectName("paramLabel")
+        dist_lbl.setFixedWidth(96)
+        esp_dist_row.addWidget(dist_lbl)
+
+        self._esp_dist_slider = NoWheelSlider(Qt.Orientation.Horizontal)
+        self._esp_dist_slider.setRange(0, 2000)
+        self._esp_dist_slider.setSingleStep(50)
+        self._esp_dist_slider.setValue(int(self._esp_max_distance))
+        esp_dist_row.addWidget(self._esp_dist_slider, stretch=1)
+
+        self._esp_dist_spin = NoWheelDoubleSpinBox()
+        self._esp_dist_spin.setRange(0.0, 2000.0)
+        self._esp_dist_spin.setSingleStep(50.0)
+        self._esp_dist_spin.setDecimals(0)
+        self._esp_dist_spin.setSuffix(" m")
+        self._esp_dist_spin.setSpecialValueText("Alle")
+        self._esp_dist_spin.setValue(self._esp_max_distance)
+        esp_dist_row.addWidget(self._esp_dist_spin)
+
+        def on_dist_slider(val: int) -> None:
+            self._esp_dist_spin.blockSignals(True)
+            self._esp_dist_spin.setValue(float(val))
+            self._esp_dist_spin.blockSignals(False)
+            self._on_esp_options_changed()
+
+        def on_dist_spin(val: float) -> None:
+            self._esp_dist_slider.blockSignals(True)
+            self._esp_dist_slider.setValue(int(round(val)))
+            self._esp_dist_slider.blockSignals(False)
+            self._on_esp_options_changed()
+
+        self._esp_dist_slider.valueChanged.connect(on_dist_slider)
+        self._esp_dist_spin.valueChanged.connect(on_dist_spin)
+        esp_root.addLayout(esp_dist_row)
+
+        esp_opts_row = QHBoxLayout()
+        esp_opts_row.setContentsMargins(56, 0, 0, 0)
+        esp_opts_row.setSpacing(16)
+        self._esp_boxes_chk = QCheckBox("3D-Boxen anzeigen")
+        self._esp_boxes_chk.setChecked(self._esp_show_boxes)
+        self._esp_boxes_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
+        self._esp_boxes_chk.toggled.connect(lambda _: self._on_esp_options_changed())
+        esp_opts_row.addWidget(self._esp_boxes_chk)
+
+        self._esp_focus_chk = QCheckBox("Nur wenn Spiel im Fokus")
+        self._esp_focus_chk.setChecked(self._esp_only_focused)
+        self._esp_focus_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
+        self._esp_focus_chk.toggled.connect(lambda _: self._on_esp_options_changed())
+        esp_opts_row.addWidget(self._esp_focus_chk)
+
+        self._esp_hide_dead_chk = QCheckBox("Tote Dinos ausblenden")
+        self._esp_hide_dead_chk.setChecked(self._esp_hide_dead)
+        self._esp_hide_dead_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
+        self._esp_hide_dead_chk.toggled.connect(lambda _: self._on_esp_options_changed())
+        esp_opts_row.addWidget(self._esp_hide_dead_chk)
+        esp_opts_row.addStretch(1)
+        esp_root.addLayout(esp_opts_row)
+
+        esp_filter_row = QHBoxLayout()
+        esp_filter_row.setContentsMargins(56, 0, 0, 0)
+        esp_filter_row.setSpacing(10)
+        filter_lbl = QLabel("Dino-Arten:")
+        filter_lbl.setObjectName("paramLabel")
+        filter_lbl.setFixedWidth(72)
+        esp_filter_row.addWidget(filter_lbl)
+
+        self._esp_species_checks: dict[str, QCheckBox] = {}
+        for sp_key, meta in SPECIES_META.items():
+            disp_name, col_hex = meta[0], meta[1]
+            chk = QCheckBox(disp_name)
+            chk.setChecked(sp_key in self._esp_species_filters)
+            chk.setStyleSheet(f"color: {col_hex}; font-size: 11px; font-weight: 600;")
+            chk.toggled.connect(lambda _: self._on_esp_options_changed())
+            self._esp_species_checks[sp_key] = chk
+            esp_filter_row.addWidget(chk)
+
+        btn_all_sp = QPushButton("Alle")
+        btn_all_sp.setObjectName("cheatsActionBtn")
+        btn_all_sp.setStyleSheet("padding: 2px 8px; font-size: 10px;")
+        btn_all_sp.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_all_sp.clicked.connect(lambda: self._set_all_species_checked(True))
+        esp_filter_row.addWidget(btn_all_sp)
+
+        btn_none_sp = QPushButton("Keine")
+        btn_none_sp.setObjectName("cheatsActionBtn")
+        btn_none_sp.setStyleSheet("padding: 2px 8px; font-size: 10px;")
+        btn_none_sp.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_none_sp.clicked.connect(lambda: self._set_all_species_checked(False))
+        esp_filter_row.addWidget(btn_none_sp)
+
+        esp_filter_row.addStretch(1)
+        esp_root.addLayout(esp_filter_row)
+
+        esp_tp_row = QHBoxLayout()
+        esp_tp_row.setContentsMargins(56, 2, 0, 0)
+        esp_tp_row.setSpacing(8)
+        self._esp_tp_btn = QPushButton("Ausgewählte Dinos zu mir teleportieren")
+        self._esp_tp_btn.setObjectName("cheatsActionBtn")
+        self._esp_tp_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._esp_tp_btn.setToolTip(
+            "Teleportiert alle aktuell im ESP ausgewählten (lebenden) Dinos 20 m vor dich."
+        )
+        self._esp_tp_btn.clicked.connect(self._on_teleport_selected_dinos)
+        esp_tp_row.addWidget(self._esp_tp_btn)
+
+        self._esp_tp_hotkey_btn = QPushButton(self._hotkeys.get("esp_tp", "Ctrl+F12"))
+        self._esp_tp_hotkey_btn.setObjectName("hotkeyBtn")
+        self._esp_tp_hotkey_btn.setProperty("listening", False)
+        self._esp_tp_hotkey_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._esp_tp_hotkey_btn.setToolTip("Klicken, um Teleport-Hotkey zu ändern")
+        self._esp_tp_hotkey_btn.clicked.connect(lambda: self._start_hotkey_capture("esp_tp"))
+        esp_tp_row.addWidget(self._esp_tp_hotkey_btn)
+        esp_tp_row.addStretch(1)
+        esp_root.addLayout(esp_tp_row)
+
+        cards_layout.addWidget(self._esp_card)
+
         current_category: Optional[str] = None
         for spec in CHEATS:
             if spec.category != current_category:
@@ -545,6 +738,11 @@ class CheatsView(QWidget):
             self._active_cheats.clear()
             for card in self._cards.values():
                 card.set_active_visual(False)
+            self._esp_overlay.stop()
+            self._esp_toggle.setCheckedSilent(False)
+            self._esp_card.setProperty("active", False)
+            self._esp_card.style().unpolish(self._esp_card)
+            self._esp_card.style().polish(self._esp_card)
             self._update_proc_badge(connected=False)
             self._set_status("Spiel wurde beendet. Alle Cheats zurückgesetzt.")
 
@@ -580,8 +778,88 @@ class CheatsView(QWidget):
     def _on_global_hotkey(self, cheat_id: str) -> None:
         if self._listening_cheat_id is not None:
             return
+        if cheat_id == "esp_3d":
+            self._on_toggle_esp(not self._esp_toggle.isChecked())
+            return
+        if cheat_id == "esp_tp":
+            self._on_teleport_selected_dinos()
+            return
         currently_active = cheat_id in self._active_cheats
         self._on_toggle_cheat(cheat_id, not currently_active)
+
+    def _on_toggle_esp(self, enable: bool) -> None:
+        if enable and (self._proc is None or not self._proc.is_alive()):
+            self._esp_toggle.setCheckedSilent(False)
+            self._sound.play_error()
+            self._set_status("Spiel nicht verbunden (thehunterprimal.exe).", is_error=True)
+            return
+
+        self._esp_toggle.setCheckedSilent(enable)
+        self._esp_card.setProperty("active", enable)
+        self._esp_card.style().unpolish(self._esp_card)
+        self._esp_card.style().polish(self._esp_card)
+
+        if enable:
+            self._esp_overlay.start()
+            self._sound.play_enable()
+            self._set_status("Dino-ESP 3D-Overlay aktiviert (Fenster/Borderless).")
+        else:
+            self._esp_overlay.stop()
+            self._sound.play_disable()
+            self._set_status("Dino-ESP 3D-Overlay deaktiviert.")
+
+    def _set_all_species_checked(self, checked: bool) -> None:
+        for chk in self._esp_species_checks.values():
+            chk.blockSignals(True)
+            chk.setChecked(checked)
+            chk.blockSignals(False)
+        self._on_esp_options_changed()
+
+    def _on_esp_options_changed(self) -> None:
+        self._esp_max_distance = float(self._esp_dist_spin.value())
+        self._esp_show_boxes = self._esp_boxes_chk.isChecked()
+        self._esp_only_focused = self._esp_focus_chk.isChecked()
+        self._esp_hide_dead = self._esp_hide_dead_chk.isChecked()
+        self._esp_species_filters = {
+            sp_key for sp_key, chk in self._esp_species_checks.items() if chk.isChecked()
+        }
+        self._esp_overlay.set_options(
+            max_distance=self._esp_max_distance,
+            show_boxes=self._esp_show_boxes,
+            only_when_focused=self._esp_only_focused,
+            hide_dead=self._esp_hide_dead,
+            species_filters=self._esp_species_filters,
+        )
+        self._save_config()
+
+    def _on_teleport_selected_dinos(self) -> None:
+        if self._proc is None or not self._proc.is_alive():
+            self._sound.play_error()
+            self._set_status("Spiel nicht verbunden (thehunterprimal.exe).", is_error=True)
+            return
+        if not self._esp_species_filters:
+            self._sound.play_error()
+            self._set_status("Keine Dino-Art ausgewählt.", is_error=True)
+            return
+        try:
+            count = teleport_dinos_to_player(
+                self._proc,
+                species_filters=self._esp_species_filters,
+                max_distance=self._esp_max_distance,
+                include_dead=False,
+            )
+            if count == 0 and self._esp_species_filters == {"animal.quetzalcoatlus_agent"}:
+                self._sound.play_error()
+                self._set_status(
+                    "Flugsaurier (Quetzalcoatlus) nutzen einen Flug-Controller und können nicht teleportiert werden.",
+                    is_error=True,
+                )
+            else:
+                self._sound.play_enable()
+                self._set_status(f"{count} ausgewählte(r) Dino(s) vor dich teleportiert.")
+        except Exception as exc:
+            self._sound.play_error()
+            self._set_status(f"Dino-Teleport fehlgeschlagen: {exc}", is_error=True)
 
     def _on_toggle_cheat(self, cheat_id: str, enable: bool) -> None:
         card = self._cards[cheat_id]
@@ -635,12 +913,22 @@ class CheatsView(QWidget):
                 except Exception as exc:
                     self._set_status(f"Live-Update fehlgeschlagen: {exc}", is_error=True)
 
+    def _set_hotkey_visual(self, cid: str, listening: bool, hk: str) -> None:
+        if cid in ("esp_3d", "esp_tp"):
+            btn = self._esp_hotkey_btn if cid == "esp_3d" else self._esp_tp_hotkey_btn
+            btn.setProperty("listening", listening)
+            btn.setText("Taste..." if listening else (hk or "-"))
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+        elif cid in self._cards:
+            self._cards[cid].set_hotkey_listening(listening, hk)
+
     def _start_hotkey_capture(self, cheat_id: str) -> None:
         if self._listening_cheat_id is not None:
             prev = self._listening_cheat_id
-            self._cards[prev].set_hotkey_listening(False, self._hotkeys[prev])
+            self._set_hotkey_visual(prev, False, self._hotkeys[prev])
         self._listening_cheat_id = cheat_id
-        self._cards[cheat_id].set_hotkey_listening(True, self._hotkeys[cheat_id])
+        self._set_hotkey_visual(cheat_id, True, self._hotkeys[cheat_id])
         self._set_status("Neue Hotkey-Taste drücken (Esc = Abbrechen, Backspace = Löschen)...")
         self.setFocus()
 
@@ -654,18 +942,23 @@ class CheatsView(QWidget):
 
         if key == Qt.Key.Key_Escape:
             self._listening_cheat_id = None
-            self._cards[cid].set_hotkey_listening(False, self._hotkeys[cid])
+            self._set_hotkey_visual(cid, False, self._hotkeys[cid])
             self._set_status("Hotkey-Änderung abgebrochen.")
             return
 
         if key == Qt.Key.Key_Backspace:
             self._hotkeys[cid] = "-"
             self._listening_cheat_id = None
-            self._cards[cid].set_hotkey_listening(False, "-")
+            self._set_hotkey_visual(cid, False, "-")
             if self._hotkey_mgr is not None:
                 self._hotkey_mgr.set_bindings(self._hotkeys)
             self._save_config()
-            self._set_status(f"Hotkey für {self._specs[cid].name} entfernt.")
+            name = (
+                "Dino-ESP 3D"
+                if cid == "esp_3d"
+                else ("Dino-Teleport" if cid == "esp_tp" else self._specs[cid].name)
+            )
+            self._set_status(f"Hotkey für {name} entfernt.")
             return
 
         is_keypad = bool(event.modifiers() & Qt.KeyboardModifier.KeypadModifier)
@@ -676,16 +969,24 @@ class CheatsView(QWidget):
         for other_id, other_hk in self._hotkeys.items():
             if other_id != cid and other_hk == formatted:
                 self._hotkeys[other_id] = "-"
-                self._cards[other_id].set_hotkey_listening(False, "-")
+                self._set_hotkey_visual(other_id, False, "-")
 
         self._hotkeys[cid] = formatted
         self._listening_cheat_id = None
-        self._cards[cid].set_hotkey_listening(False, formatted)
-        self._hotkey_mgr.set_bindings(self._hotkeys)
+        self._set_hotkey_visual(cid, False, formatted)
+        if self._hotkey_mgr is not None:
+            self._hotkey_mgr.set_bindings(self._hotkeys)
         self._save_config()
-        self._set_status(f"Hotkey für {self._specs[cid].name}: {formatted}")
+        name = (
+            "Dino-ESP 3D"
+            if cid == "esp_3d"
+            else ("Dino-Teleport" if cid == "esp_tp" else self._specs[cid].name)
+        )
+        self._set_status(f"Hotkey für {name}: {formatted}")
 
     def _disable_all_cheats(self) -> None:
+        if self._esp_toggle.isChecked():
+            self._on_toggle_esp(False)
         if not self._active_cheats:
             return
         for cid in list(self._active_cheats.keys()):
@@ -701,6 +1002,7 @@ class CheatsView(QWidget):
 
     def shutdown(self) -> None:
         self._poll_timer.stop()
+        self._esp_overlay.stop()
         self._disable_all_cheats()
         if self._hotkey_mgr is not None:
             self._hotkey_mgr.stop()

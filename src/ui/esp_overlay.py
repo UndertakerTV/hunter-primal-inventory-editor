@@ -1,0 +1,225 @@
+"""Transparent click-through 3D ESP overlay window for theHunter: Primal."""
+
+from __future__ import annotations
+
+from typing import Callable, Optional
+
+from PyQt6.QtCore import QRectF, Qt, QTimer
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen
+from PyQt6.QtWidgets import QWidget
+
+from ..core.dino_esp import (
+    DinoEntry,
+    DinoEspReader,
+    EspFrame,
+    find_game_client_rect,
+    project_aabb_screen_rect,
+    project_world_to_screen,
+)
+from ..core.trainer_memory import ProcessHandle
+
+
+_UNSET = object()
+
+
+class DinoEspOverlay(QWidget):
+    """Frameless, topmost, click-through transparent window rendering 3D Dino ESP."""
+
+    def __init__(self, get_proc: Callable[[], Optional[ProcessHandle]]) -> None:
+        super().__init__(None)
+        self._get_proc = get_proc
+        self._reader = DinoEspReader()
+        self._frame: Optional[EspFrame] = None
+        self._max_distance: float = 500.0
+        self._show_boxes: bool = True
+        self._only_when_focused: bool = True
+        self._hide_dead: bool = False
+        self._species_filters: Optional[set[str]] = None
+        self._active: bool = False
+
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowTransparentForInput
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+
+        self._font = QFont("Segoe UI", 9, QFont.Weight.Bold)
+        self._hud_font = QFont("Segoe UI", 9, QFont.Weight.DemiBold)
+
+        self._timer = QTimer(self)
+        self._timer.setInterval(16)  # ~60 FPS
+        self._timer.timeout.connect(self._tick)
+
+    def set_options(
+        self,
+        *,
+        max_distance: Optional[float] = None,
+        show_boxes: Optional[bool] = None,
+        only_when_focused: Optional[bool] = None,
+        hide_dead: Optional[bool] = None,
+        species_filters: object = _UNSET,
+    ) -> None:
+        if max_distance is not None:
+            self._max_distance = float(max_distance)
+        if show_boxes is not None:
+            self._show_boxes = bool(show_boxes)
+        if only_when_focused is not None:
+            self._only_when_focused = bool(only_when_focused)
+        if hide_dead is not None:
+            self._hide_dead = bool(hide_dead)
+        if species_filters is not _UNSET:
+            self._species_filters = set(species_filters) if species_filters is not None else None  # type: ignore[arg-type]
+
+    def start(self) -> None:
+        self._active = True
+        self._reader.clear_cache()
+        if not self._timer.isActive():
+            self._timer.start()
+        self._tick()
+
+    def stop(self) -> None:
+        self._active = False
+        self._timer.stop()
+        self._frame = None
+        self.hide()
+
+    def _tick(self) -> None:
+        if not self._active:
+            return
+        proc = self._get_proc()
+        if proc is None or not proc.is_alive():
+            self._frame = None
+            if self.isVisible():
+                self.hide()
+            return
+
+        rect_info = find_game_client_rect(proc.pid)
+        if rect_info is None:
+            self._frame = None
+            if self.isVisible():
+                self.hide()
+            return
+
+        px, py, pw, ph, is_fg = rect_info
+        if self._only_when_focused and not is_fg:
+            if self.isVisible():
+                self.hide()
+            return
+
+        dpr = max(1.0, self.devicePixelRatioF())
+        lx = int(round(px / dpr))
+        ly = int(round(py / dpr))
+        lw = max(1, int(round(pw / dpr)))
+        lh = max(1, int(round(ph / dpr)))
+
+        if self.geometry().getRect() != (lx, ly, lw, lh):
+            self.setGeometry(lx, ly, lw, lh)
+
+        self._frame = self._reader.read_frame(
+            proc,
+            max_distance=self._max_distance,
+            hide_dead=self._hide_dead,
+            species_filters=self._species_filters,
+        )
+        if not self.isVisible():
+            self.show()
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        if not self._active or self._frame is None:
+            return
+
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w = self.width()
+        h = self.height()
+        vp = self._frame.view_proj
+
+        visible_count = 0
+        p.setFont(self._font)
+        fm = p.fontMetrics()
+
+        # Draw farthest first so closer dinos render cleanly on top
+        sorted_dinos: list[DinoEntry] = sorted(
+            self._frame.dinos, key=lambda d: d.distance, reverse=True
+        )
+
+        for dino in sorted_dinos:
+            col = QColor(dino.color_hex)
+
+            if self._show_boxes:
+                rect_coords = project_aabb_screen_rect(
+                    dino.x,
+                    dino.y,
+                    dino.z,
+                    dino.radius_xz,
+                    dino.y_min,
+                    dino.y_max,
+                    vp,
+                    w,
+                    h,
+                )
+                if rect_coords is None:
+                    continue
+                left, top, right, bottom = rect_coords
+                box_w = max(14.0, right - left)
+                box_h = max(14.0, bottom - top)
+                cx = (left + right) / 2.0
+                box_rect = QRectF(cx - box_w / 2.0, top, box_w, box_h)
+
+                # Subtle dark outer outline for readability on bright grass/sky
+                p.setPen(QPen(QColor(0, 0, 0, 170), 3.0))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRect(box_rect)
+
+                p.setPen(QPen(col, 1.5))
+                p.drawRect(box_rect)
+
+                sx = cx
+                label_y = top - 5.0
+            else:
+                base_pt = project_world_to_screen(dino.x, dino.y, dino.z, vp, w, h)
+                if base_pt is None:
+                    continue
+                sx, sy = base_pt
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(col)
+                p.drawEllipse(QRectF(sx - 3.5, sy - 3.5, 7.0, 7.0))
+                label_y = sy - 10.0
+
+            visible_count += 1
+
+            prefix = "★ " if dino.is_special else ""
+            suffix = " [Tot]" if dino.is_dead else (" [Spezial]" if dino.is_special else "")
+            label = f"{prefix}{dino.display_name}{suffix} [{int(round(dino.distance))}m]"
+            tw = fm.horizontalAdvance(label) + 10
+            th = fm.height() + 4
+            pill = QRectF(sx - tw / 2.0, label_y - th, tw, th)
+
+            p.setPen(QPen(col, 1.0))
+            p.setBrush(QColor(15, 19, 26, 185))
+            p.drawRoundedRect(pill, 4.0, 4.0)
+
+            p.setPen(QColor("#F9FAFB"))
+            p.drawText(pill, Qt.AlignmentFlag.AlignCenter, label)
+
+        # Compact HUD badge in top-left corner
+        p.setFont(self._hud_font)
+        hud_fm = p.fontMetrics()
+        range_txt = "Alle" if self._max_distance <= 0 else f"{int(self._max_distance)}m"
+        hud_text = (
+            f"Dino-ESP | Aktiv: {len(self._frame.dinos)} | "
+            f"Sichtbar: {visible_count} | Max: {range_txt}"
+        )
+        hw = hud_fm.horizontalAdvance(hud_text) + 16
+        hh = hud_fm.height() + 8
+        hud_rect = QRectF(14, 14, hw, hh)
+        p.setPen(QPen(QColor("#10B981"), 1.0))
+        p.setBrush(QColor(15, 19, 26, 195))
+        p.drawRoundedRect(hud_rect, 6.0, 6.0)
+        p.setPen(QColor("#E5E7EB"))
+        p.drawText(hud_rect, Qt.AlignmentFlag.AlignCenter, hud_text)
+        p.end()

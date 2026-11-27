@@ -90,6 +90,15 @@ SPECIES_META: dict[str, tuple[str, str, float, float, float]] = {
     "animal.quetzalcoatlus_agent": ("Quetzalcoatlus", "#38BDF8", 2.8, -0.6, 1.8),
 }
 
+# Valid special/rare variation IDs (+0x141C) per species (1 = normal)
+SPECIES_SPECIAL_VARIATIONS: dict[str, tuple[int, ...]] = {
+    "animal.t_rex_agent": (0, 2),
+    "animal.utahraptor_agent": (0, 2),
+    "animal.velociraptor_agent": (0, 2),
+    "animal.triceratops_agent": (0, 2),
+    "animal.quetzalcoatlus_agent": (0, 2),
+}
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 
@@ -137,6 +146,8 @@ class DinoEntry:
     variation: int = 1
     is_special: bool = False
     is_dead: bool = False
+    gender: int = 0
+    health: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -155,6 +166,7 @@ class EspFrame:
     view_proj: tuple[float, ...]
     dinos: list[DinoEntry]
     chests: list[ChestEntry] = field(default_factory=list)
+    camera_yaw_deg: float = 0.0
 
 
 def format_species_name(species_key: str) -> tuple[str, str, float, float, float]:
@@ -410,10 +422,18 @@ class DinoEspReader:
 
             cam_pos = struct.unpack("<3f", proc.read_bytes(cam_ptr + OFF_CAM_POS, 12))
             view_proj = struct.unpack("<16f", proc.read_bytes(cam_ptr + OFF_CAM_VIEW_PROJ, 64))
+            camera_yaw_deg = 0.0
+            try:
+                back_x, _back_y, back_z = struct.unpack("<3f", proc.read_bytes(cam_ptr + 0x60, 12))
+                if math.isfinite(back_x) and math.isfinite(back_z) and (abs(back_x) > 1e-4 or abs(back_z) > 1e-4):
+                    # Forward = (-back_x, -back_z); map +X=East, +Z=South, 0 deg = North (-Z)
+                    camera_yaw_deg = math.degrees(math.atan2(-back_x, back_z))
+            except MemoryError:
+                pass
 
             pop_mgr = proc.read_u32(animal_mgr + OFF_ANIMAL_MGR_POP)
             if pop_mgr == 0:
-                return EspFrame(camera_pos=cam_pos, view_proj=view_proj, dinos=[])
+                return EspFrame(camera_pos=cam_pos, view_proj=view_proj, dinos=[], camera_yaw_deg=camera_yaw_deg)
 
             b_begin = proc.read_u32(pop_mgr + OFF_POP_BUCKETS_BEGIN)
             b_end = proc.read_u32(pop_mgr + OFF_POP_BUCKETS_END)
@@ -456,9 +476,11 @@ class DinoEspReader:
                         variation = proc.read_u32(d_ptr + OFF_ANIMAL_VARIATION)
                         health = proc.read_float(d_ptr + OFF_ANIMAL_HEALTH)
                         flags = proc.read_u32(d_ptr + OFF_ANIMAL_FLAGS)
+                        gender = proc.read_u32(d_ptr + OFF_ANIMAL_GENDER)
                     except MemoryError:
                         continue
                     is_dead = (not math.isfinite(health)) or (health <= 0.0)
+                    safe_hp = 0.0 if is_dead else float(health)
                     is_harvested = bool(flags & FLAG_ANIMAL_HARVESTED)
                     if is_dead and is_harvested:
                         continue
@@ -466,6 +488,23 @@ class DinoEspReader:
                         continue
                     if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
                         continue
+                    if abs(x) < 1.0 and abs(z) < 1.0:
+                        # Quetzalcoatlus resets CAnimal+0x1464 to ~(0, y, 0) when its flight spline
+                        # activates; read the live flying coordinates from flight_ptr + 0x8C instead.
+                        if sp_key == "animal.quetzalcoatlus_agent":
+                            try:
+                                flt_ptr = proc.read_u32(d_ptr + OFF_ANIMAL_FLIGHT_PTR)
+                                if flt_ptr >= 0x10000:
+                                    fx, fy, fz = struct.unpack("<3f", proc.read_bytes(flt_ptr + 0x8C, 12))
+                                    if (
+                                        math.isfinite(fx)
+                                        and math.isfinite(fy)
+                                        and math.isfinite(fz)
+                                        and (abs(fx) >= 1.0 or abs(fz) >= 1.0)
+                                    ):
+                                        x, y, z = fx, fy, fz
+                            except MemoryError:
+                                pass
                     if abs(x) < 1.0 and abs(z) < 1.0:
                         continue
                     dx, dy, dz = x - cx, y - cy, z - cz
@@ -492,11 +531,19 @@ class DinoEspReader:
                             variation=variation,
                             is_special=is_special,
                             is_dead=is_dead,
+                            gender=gender,
+                            health=safe_hp,
                         )
                     )
 
             chests = self._read_chests(proc, cam_pos, max_distance) if show_chests else []
-            return EspFrame(camera_pos=cam_pos, view_proj=view_proj, dinos=dinos, chests=chests)
+            return EspFrame(
+                camera_pos=cam_pos,
+                view_proj=view_proj,
+                dinos=dinos,
+                chests=chests,
+                camera_yaw_deg=camera_yaw_deg,
+            )
         except MemoryError:
             return None
 
@@ -602,6 +649,134 @@ def teleport_dinos_to_player(
         count += 1
 
     return count
+
+
+def unlock_trex_alpha_skin(proc: ProcessHandle) -> bool:
+    """Patch normal T-Rex species_def Var 0 Female ('t_rex_02_male.cdoll') -> 't_rex_05_male.cdoll'.
+
+    In theHunter: Primal, the normal T-Rex population bucket duplicates 't_rex_02_male.cdoll'
+    on both Var 0 Female and Var 1 Female, while 't_rex_05_male.cdoll' (the 350k HP egg/Mama T-Rex)
+    is normally restricted to a separate 1-slot rare bucket. Both strings are 19 bytes long (cap 31),
+    so patching Var 0 Female in-place lets any normal T-Rex spawn with the Alpha/Mama t_rex_05 model
+    while Var 1 Female still keeps t_rex_02.
+    """
+    try:
+        mgr = proc.read_u32(ADDR_ANIMAL_MANAGER_PTR)
+        if mgr < 0x10000:
+            return False
+        pop = proc.read_u32(mgr + OFF_ANIMAL_MGR_POP)
+        if pop < 0x10000:
+            return False
+        b_beg = proc.read_u32(pop + OFF_POP_BUCKETS_BEGIN)
+        b_end = proc.read_u32(pop + OFF_POP_BUCKETS_END)
+        if b_beg < 0x10000 or b_end <= b_beg or (b_end - b_beg) > 0x1000:
+            return False
+
+        patched = False
+        for ptr_addr in range(b_beg, b_end, 4):
+            bucket = proc.read_u32(ptr_addr)
+            if bucket < 0x10000:
+                continue
+            spdef = proc.read_u32(bucket + OFF_BUCKET_SPECIES_DEF)
+            if spdef < 0x10000:
+                continue
+            sp_len = proc.read_u32(spdef + OFF_SPECIES_NAME_LEN)
+            sp_cap = proc.read_u32(spdef + OFF_SPECIES_NAME_LEN + 4)
+            if sp_len <= 0 or sp_len > 64:
+                continue
+            name_ptr = proc.read_u32(spdef + OFF_SPECIES_NAME_BUF) if sp_cap >= 16 else (spdef + OFF_SPECIES_NAME_BUF)
+            if name_ptr < 0x10000:
+                continue
+            sp_name = proc.read_bytes(name_ptr, sp_len).decode("ascii", errors="ignore")
+            if sp_name != "animal.t_rex_agent":
+                continue
+
+            vec_beg = proc.read_u32(spdef + 0x2C)
+            vec_end = proc.read_u32(spdef + 0x30)
+            # Normal T-Rex bucket has 3 variation entries * 68 bytes = 204 bytes
+            if vec_beg < 0x10000 or (vec_end - vec_beg) < 204:
+                continue
+
+            # Var 0 Female std::string sits at vec_beg + 0x20
+            str_obj = vec_beg + 0x20
+            s_len = proc.read_u32(str_obj + 0x10)
+            s_cap = proc.read_u32(str_obj + 0x14)
+            if s_len != 19 or s_cap < 19:
+                continue
+            s_buf = proc.read_u32(str_obj) if s_cap >= 16 else str_obj
+            if s_buf < 0x10000:
+                continue
+            cur = proc.read_bytes(s_buf, 19)
+            if cur == b"t_rex_05_male.cdoll":
+                patched = True
+            elif cur == b"t_rex_02_male.cdoll":
+                proc.write_bytes(s_buf, b"t_rex_05_male.cdoll")
+                patched = True
+        return patched
+    except MemoryError:
+        return False
+
+
+def set_dino_gender(proc: ProcessHandle, dino_ptr: int, gender: int) -> None:
+    """Write gender (+0x1234: 0 = male, 1 = female) to a CAnimal."""
+    if dino_ptr < 0x10000:
+        raise MemoryError("Ungültiger Dino-Pointer.")
+    proc.write_bytes(dino_ptr + OFF_ANIMAL_GENDER, struct.pack("<I", 1 if int(gender) else 0))
+
+
+def set_dino_variation(
+    proc: ProcessHandle,
+    dino_ptr: int,
+    variation: int,
+    gender: Optional[int] = None,
+    species_key: Optional[str] = None,
+) -> None:
+    """Write a specific variation ID (+0x141C: 1 = normal, 0/2 = special) and optional gender (+0x1234)."""
+    if dino_ptr < 0x10000:
+        raise MemoryError("Ungültiger Dino-Pointer.")
+    if int(variation) == 0 and gender == 1 and species_key in (None, "animal.t_rex_agent"):
+        unlock_trex_alpha_skin(proc)
+    proc.write_bytes(dino_ptr + OFF_ANIMAL_VARIATION, struct.pack("<I", int(variation) & 0xFFFFFFFF))
+    if gender is not None:
+        set_dino_gender(proc, dino_ptr, gender)
+
+
+def convert_dinos_to_special(
+    proc: ProcessHandle,
+    species_filters: Optional[set[str]] = None,
+    max_distance: float = 0.0,
+    target_variation: Optional[int] = None,
+    target_gender: Optional[int] = None,
+) -> int:
+    """Convert selected alive dinosaurs to a target variation (+0x141C) and optional gender (+0x1234)."""
+    reader = DinoEspReader()
+    frame = reader.read_frame(
+        proc,
+        max_distance=max_distance,
+        hide_dead=True,
+        species_filters=species_filters,
+        only_special=False,
+    )
+    if frame is None or not frame.dinos:
+        return 0
+
+    converted = 0
+    for idx, dino in enumerate(frame.dinos):
+        valid = SPECIES_SPECIAL_VARIATIONS.get(dino.species_key, (0, 2))
+        if target_variation is not None:
+            var = int(target_variation)
+        else:
+            if not valid:
+                continue
+            if dino.is_special and target_gender is None:
+                continue
+            var = valid[idx % len(valid)]
+        try:
+            set_dino_variation(proc, dino.ptr, var, gender=target_gender, species_key=dino.species_key)
+            converted += 1
+        except MemoryError:
+            continue
+    return converted
 
 
 def _hex_to_rgb(color_hex: str) -> tuple[int, int, int]:

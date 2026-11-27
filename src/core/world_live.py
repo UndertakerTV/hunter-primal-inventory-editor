@@ -252,6 +252,10 @@ def teleport_player_to_coords(
 
     proc.write_bytes(motion_ptr + OFF_MOTION_POS, struct.pack("<3f", lx, ly, lz))
     proc.write_bytes(proxy_ptr + OFF_PROXY_VELOCITY, struct.pack("<3f", 0.0, 0.0, 0.0))
+
+    # Keep Fly Cheat's cached world coordinates in sync if Fly is currently active
+    from .trainer_cheats import sync_fly_position_if_active
+    sync_fly_position_if_active(proc, x, y, z)
     return (x, y, z)
 
 

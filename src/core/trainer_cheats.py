@@ -11,6 +11,23 @@ from .trainer_memory import MemoryError, ProcessHandle
 
 TARGET_MODULE = "thehunterprimal.exe"
 
+# Tracks active Fly Cheat code-cave address per process PID so teleports stay in sync with Fly
+_ACTIVE_FLY_CAVE: dict[int, int] = {}
+
+
+def sync_fly_position_if_active(proc: ProcessHandle, x: float, y: float, z: float) -> bool:
+    """If Fly Cheat is active for this process, update its cached world position to (x, y, z)."""
+    pid = getattr(proc, "pid", 0)
+    cave = _ACTIVE_FLY_CAVE.get(pid)
+    if not cave:
+        return False
+    try:
+        # cave+0x00 = fly_init (1), cave+0x04..0x0C = (fly_pos_x, fly_pos_y, fly_pos_z)
+        proc.write_bytes(cave, struct.pack("<Ifff", 1, float(x), float(y), float(z)))
+        return True
+    except MemoryError:
+        return False
+
 
 @dataclass(frozen=True)
 class LiveParamSpec:
@@ -40,6 +57,7 @@ class CheatSpec:
     default_hotkey: str
     enable_fn: Callable[[ProcessHandle, dict[str, float]], ActiveCheatState]
     live_params: list[LiveParamSpec] = field(default_factory=list)
+    sub_cheats: list["CheatSpec"] = field(default_factory=list)
 
 
 def _rollback(proc: ProcessHandle, state: ActiveCheatState) -> None:
@@ -64,6 +82,9 @@ def disable_cheat(proc: ProcessHandle, state: ActiveCheatState) -> None:
         except Exception as exc:
             errors.append(str(exc))
     for alloc_addr in state.allocs:
+        pid = getattr(proc, "pid", 0)
+        if _ACTIVE_FLY_CAVE.get(pid) == alloc_addr:
+            _ACTIVE_FLY_CAVE.pop(pid, None)
         try:
             proc.free(alloc_addr)
         except Exception as exc:
@@ -608,6 +629,7 @@ def _enable_fly(proc: ProcessHandle, params: dict[str, float]) -> ActiveCheatSta
         proc.write_bytes(code_addr, assemble_x86(asm, code_addr))
         proc.write_bytes(patch_addr, make_jmp_patch(patch_addr, code_addr, patch_len))
         state.patches.append((patch_addr, orig))
+        _ACTIVE_FLY_CAVE[getattr(proc, "pid", 0)] = cave
         return state
     except Exception:
         _rollback(proc, state)
@@ -754,19 +776,25 @@ def _enable_one_hit_kill(proc: ProcessHandle, _params: dict[str, float]) -> Acti
 
 
 def _enable_freeze_dinos(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
-    """Freeze dinosaur movement on all 3 axes (ground dinos + flying Quetzalcoatlus)."""
+    """Freeze dinosaur movement on all 3 axes (ground dinos + flying Quetzalcoatlus) without blocking spawns."""
     addr_speed = proc.aob_scan_module(
         TARGET_MODULE, "89 96 34 01 00 00 74 58 D9 86 38 01 00 00 8B 44 24 1C"
     )
-    flt_base = proc.aob_scan_module(
-        TARGET_MODULE, "80 BB A4 00 00 00 00 0F 84 28 06 00 00 80 7B 28 00"
+    # 1) Zero flight-spline advance speed (fld dword ptr [ebx+0x158] -> fldz; nop x4)
+    flt_speed_addr = proc.aob_scan_module(
+        TARGET_MODULE, "D9 83 58 01 00 00 50 D8 4D 0C 8B C7"
+    )
+    # 2) Zero flight-position lerp delta time (fld dword ptr [ebp+0x0C] -> fldz; nop)
+    #    so new_pos = target * 0 + old_pos * 1 = old_pos while init & 3D spawning still run!
+    flt_lerp_addr = proc.aob_scan_module(
+        TARGET_MODULE, "D9 45 0C DD 05 48 77 D2 00 8D 70 18"
     )
     patch_len = 6
     orig_speed = proc.read_bytes(addr_speed, patch_len)
     ret_addr = addr_speed + patch_len
 
-    flt_patch = flt_base + 0x07  # je +0x628 (0F 84 28 06 00 00) -> jmp +0x629; nop (E9 29 06 00 00 90)
-    orig_flt = proc.read_bytes(flt_patch, 6)
+    orig_flt_speed = proc.read_bytes(flt_speed_addr, 6)
+    orig_flt_lerp = proc.read_bytes(flt_lerp_addr, 3)
 
     cave_speed = proc.alloc(0x1000)
     state = ActiveCheatState(allocs=[cave_speed])
@@ -781,8 +809,11 @@ def _enable_freeze_dinos(proc: ProcessHandle, _params: dict[str, float]) -> Acti
         proc.write_bytes(addr_speed, make_jmp_patch(addr_speed, cave_speed, patch_len))
         state.patches.append((addr_speed, orig_speed))
 
-        proc.write_bytes(flt_patch, b"\xE9\x29\x06\x00\x00\x90")
-        state.patches.append((flt_patch, orig_flt))
+        proc.write_bytes(flt_speed_addr, b"\xD9\xEE\x90\x90\x90\x90")
+        state.patches.append((flt_speed_addr, orig_flt_speed))
+
+        proc.write_bytes(flt_lerp_addr, b"\xD9\xEE\x90")
+        state.patches.append((flt_lerp_addr, orig_flt_lerp))
         return state
     except Exception:
         _rollback(proc, state)
@@ -821,6 +852,98 @@ def _enable_passive_dinos(proc: ProcessHandle, _params: dict[str, float]) -> Act
 
         proc.write_bytes(eat_addr, b"\xC6\x40\x08\x00")
         state.patches.append((eat_addr, orig_eat))
+        return state
+    except Exception:
+        _rollback(proc, state)
+        raise
+
+
+def _enable_stealth_smell(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
+    """Disable dinosaur scent detection (Geruchlos) in CThreatenedSense."""
+    base = proc.aob_scan_module(
+        TARGET_MODULE, "D8 5C 24 4C DF E0 F6 C4 05 0F 8A 75 01 00 00"
+    )
+    patch_addr = base + 0x09  # jp +0x175 -> jmp +0x176; nop
+    orig = proc.read_bytes(patch_addr, 6)
+    proc.write_bytes(patch_addr, b"\xE9\x76\x01\x00\x00\x90")
+    return ActiveCheatState(patches=[(patch_addr, orig)])
+
+
+def _enable_stealth_hearing(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
+    """Disable dinosaur hearing detection (Lautlos) in CThreatenedSense."""
+    base = proc.aob_scan_module(
+        TARGET_MODULE, "D8 5C 24 58 DF E0 F6 C4 05 0F 8A D0 01 00 00"
+    )
+    patch_addr = base + 0x09  # jp +0x1D0 -> jmp +0x1D1; nop
+    orig = proc.read_bytes(patch_addr, 6)
+    proc.write_bytes(patch_addr, b"\xE9\xD1\x01\x00\x00\x90")
+    return ActiveCheatState(patches=[(patch_addr, orig)])
+
+
+def _enable_stealth_vision(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
+    """Disable dinosaur visual detection (Unsichtbar) in CThreatenedSense."""
+    base = proc.aob_scan_module(
+        TARGET_MODULE, "D8 5C 24 50 DF E0 F6 C4 05 0F 8A 44 02 00 00"
+    )
+    patch_addr = base + 0x09  # jp +0x244 -> jmp +0x245; nop
+    orig = proc.read_bytes(patch_addr, 6)
+    proc.write_bytes(patch_addr, b"\xE9\x45\x02\x00\x00\x90")
+    return ActiveCheatState(patches=[(patch_addr, orig)])
+
+
+def _enable_rapid_fire(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
+    """Remove weapon fire-rate cooldown and bolt/pump cocking requirement."""
+    cd_base = proc.aob_scan_module(
+        TARGET_MODULE,
+        "8B 86 B8 01 00 00 D9 86 38 01 00 00 D9 80 18 01 00 00 DE D9 DF E0 F6 C4 41 7A 17",
+    )
+    cock_base = proc.aob_scan_module(
+        TARGET_MODULE,
+        "8B 88 D0 03 00 00 D1 E9 F6 C1 01 74 32",
+    )
+    cd_addr = cd_base + 25      # jp +0x17 (7A 17) -> nop nop (90 90)
+    cock_addr = cock_base + 11  # je +0x32 (74 32) -> jmp +0x32 (EB 32)
+
+    orig_cd = proc.read_bytes(cd_addr, 2)
+    orig_cock = proc.read_bytes(cock_addr, 2)
+
+    state = ActiveCheatState()
+    try:
+        proc.write_bytes(cd_addr, b"\x90\x90")
+        state.patches.append((cd_addr, orig_cd))
+        proc.write_bytes(cock_addr, b"\xEB\x32")
+        state.patches.append((cock_addr, orig_cock))
+        return state
+    except Exception:
+        _rollback(proc, state)
+        raise
+
+
+def _enable_instant_bow_draw(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
+    """Instantly reach full bow draw tension when drawing any bow."""
+    base = proc.aob_scan_module(
+        TARGET_MODULE,
+        "8B 8F B8 01 00 00 83 B9 80 01 00 00 02 75 10 D9 44 24 28 D8 87 38 01 00 00",
+    )
+    patch_addr = base + 19  # fadd dword ptr [edi+0x138] (6 bytes)
+    patch_len = 6
+    orig = proc.read_bytes(patch_addr, patch_len)
+    ret_addr = patch_addr + patch_len
+
+    cave = proc.alloc(0x1000)
+    const_addr = cave + 0x00
+    code_addr = cave + 0x10
+    state = ActiveCheatState(allocs=[cave])
+    try:
+        proc.write_float(const_addr, 10.0)
+        asm = f"""
+            fstp st(0)
+            fld dword ptr [0x{const_addr:X}]
+            jmp 0x{ret_addr:X}
+        """
+        proc.write_bytes(code_addr, assemble_x86(asm, code_addr))
+        proc.write_bytes(patch_addr, make_jmp_patch(patch_addr, code_addr, patch_len))
+        state.patches.append((patch_addr, orig))
         return state
     except Exception:
         _rollback(proc, state)
@@ -939,6 +1062,22 @@ CHEATS: list[CheatSpec] = [
         default_hotkey="Ctrl+F9",
         enable_fn=_enable_no_sway,
     ),
+    CheatSpec(
+        id="rapid_fire",
+        name="Rapid Fire",
+        description="Entfernt Schussverzögerung & Repetierzwang (schnelles Feuern mit allen Waffen).",
+        category="Waffen & Munition",
+        default_hotkey="-",
+        enable_fn=_enable_rapid_fire,
+    ),
+    CheatSpec(
+        id="instant_bow_draw",
+        name="Instant Bow Draw",
+        description="Spannt Bögen sofort auf maximale Zugkraft ohne Wartezeit.",
+        category="Waffen & Munition",
+        default_hotkey="-",
+        enable_fn=_enable_instant_bow_draw,
+    ),
     # --- Kampf ---
     CheatSpec(
         id="one_hit_kill",
@@ -958,10 +1097,44 @@ CHEATS: list[CheatSpec] = [
     ),
     CheatSpec(
         id="passive_dinos",
-        name="Friedliche Dinos",
-        description="Deaktiviert die Dino-Aggression (kein Angreifen, Verfolgen oder Fressen).",
+        name="Friedliche Dinos & Stealth",
+        description="Aktiviert kompletten Ghost-Modus (keine Aggression, lautlos, geruchlos & unsichtbar) – aufklappbar für Einzeloptionen.",
         category="Kampf",
         default_hotkey="-",
         enable_fn=_enable_passive_dinos,
+        sub_cheats=[
+            CheatSpec(
+                id="passive_aggression",
+                name="Keine Aggression / Angriffe",
+                description="Deaktiviert Dino-Aggression, Verfolgen und Fressen.",
+                category="Kampf",
+                default_hotkey="-",
+                enable_fn=_enable_passive_dinos,
+            ),
+            CheatSpec(
+                id="stealth_hearing",
+                name="Lautlos (Kein Geräusch)",
+                description="Dinos können deine Schritte, Bewegungen und Schüsse nicht mehr hören.",
+                category="Kampf",
+                default_hotkey="-",
+                enable_fn=_enable_stealth_hearing,
+            ),
+            CheatSpec(
+                id="stealth_smell",
+                name="Geruchlos (Kein Geruch)",
+                description="Dinos können deinen Geruch auch bei ungünstigem Wind nicht mehr wahrnehmen.",
+                category="Kampf",
+                default_hotkey="-",
+                enable_fn=_enable_stealth_smell,
+            ),
+            CheatSpec(
+                id="stealth_vision",
+                name="Unsichtbar (Keine Sicht)",
+                description="Dinos können dich visuell nicht mehr erkennen (Stealth / Ghost-Modus).",
+                category="Kampf",
+                default_hotkey="-",
+                enable_fn=_enable_stealth_vision,
+            ),
+        ],
     ),
 ]

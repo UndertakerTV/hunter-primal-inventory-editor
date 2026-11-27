@@ -14,3 +14,6 @@ scratch/
 *.bak
 backup_original/
 
+# Local extracted 3D models & standalone viewer
+dino_3d_viewer/
+

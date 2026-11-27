@@ -76,11 +76,18 @@ class FakeProcessHandle:
             (0x000E0000, "55 8B EC 83 E4 F8 81 EC 8C 00 00 00 8B 45 0C 8B 40 04"),
             (0x000F0000, "B8 0A 00 00 00 39 85 8C 12 00 00 0F 84 AB 04 00 00"),
             (0x00100000, "89 96 34 01 00 00 74 58 D9 86 38 01 00 00 8B 44 24 1C"),
-            (0x001581AF, "80 BB A4 00 00 00 00 0F 84 28 06 00 00 80 7B 28 00"),
+            (0x001581F1, "D9 83 58 01 00 00 50 D8 4D 0C 8B C7"),
+            (0x001586C1, "D9 45 0C DD 05 48 77 D2 00 8D 70 18"),
             (0x002CE3A0, "D9 96 A8 00 00 00"),
             (0x0028280E, "83 FD 02 0F 94 C2 52 E8 E6 1A 00 00"),
             (0x00282771, "83 7C 24 0C 02 8B 4F 04 8D 04 9B 8A 5C 81 08 75 41"),
             (0x0027CA50, "C7 40 08 00 00 00 00 BE 01 00 00 00 89 70 0C C6 40 08 01"),
+            (0x0028071E, "D8 5C 24 4C DF E0 F6 C4 05 0F 8A 75 01 00 00"),
+            (0x002808F6, "D8 5C 24 58 DF E0 F6 C4 05 0F 8A D0 01 00 00"),
+            (0x00280D12, "D8 5C 24 50 DF E0 F6 C4 05 0F 8A 44 02 00 00"),
+            (0x0003B763, "8B 86 B8 01 00 00 D9 86 38 01 00 00 D9 80 18 01 00 00 DE D9 DF E0 F6 C4 41 7A 17"),
+            (0x0003B330, "8B 88 D0 03 00 00 D1 E9 F6 C1 01 74 32"),
+            (0x0003A42A, "8B 8F B8 01 00 00 83 B9 80 01 00 00 02 75 10 D9 44 24 28 D8 87 38 01 00 00"),
         ]
         self.pattern_addrs: dict[str, int] = {}
         for off, pat in patterns:
@@ -133,9 +140,16 @@ class FakeProcessHandle:
 
 def test_all_10_aob_cheats_in_editor() -> None:
     proc = FakeProcessHandle()
-    assert len(CHEATS) == 12
+    assert len(CHEATS) == 14
 
+    all_specs = []
     for spec in CHEATS:
+        if spec.sub_cheats:
+            all_specs.extend(spec.sub_cheats)
+        else:
+            all_specs.append(spec)
+
+    for spec in all_specs:
         params = {p.key: p.default_val for p in spec.live_params}
         state = spec.enable_fn(proc, params)  # type: ignore[arg-type]
         assert len(state.patches) >= 1
@@ -157,7 +171,8 @@ def test_main_window_has_cheats_page(qapp) -> None:
     win = MainWindow()
     try:
         assert win.stack.count() == 5
-        assert len(win.cheats_view._cards) == 12
+        assert len(win.cheats_view._cards) == 14
+        assert len(win.cheats_view._cards["passive_dinos"]._sub_toggles) == 4
 
         win._switch_page("cheats")
         assert win.stack.currentIndex() == 4
@@ -577,3 +592,47 @@ def test_native_dino_outlines() -> None:
     assert proc.read_bytes(model_ptr + OFF_MODEL_OUTLINE_RGBA + 3, 1) == b"\x00"
     assert not (proc.read_bytes(model_ptr + OFF_MODEL_OUTLINE_FLAGS, 1)[0] & FLAG_MODEL_OUTLINE)
     assert not (proc.read_u16(rend_ptr + OFF_RENDER_ENTRY_FLAGS) & FLAG_RENDER_ENTRY_OUTLINE)
+
+
+def test_convert_dino_to_special() -> None:
+    from src.core.dino_esp import OFF_ANIMAL_FLIGHT_PTR, OFF_ANIMAL_GENDER, set_dino_variation
+
+    proc = FakeProcessHandle()
+    dino_ptr = 0x1991E730
+    proc.write_u32(dino_ptr + OFF_ANIMAL_VARIATION, 1)
+    proc.write_u32(dino_ptr + OFF_ANIMAL_GENDER, 0)
+    set_dino_variation(proc, dino_ptr, 0, gender=1)  # type: ignore[arg-type]
+    assert proc.read_u32(dino_ptr + OFF_ANIMAL_VARIATION) == 0
+    assert proc.read_u32(dino_ptr + OFF_ANIMAL_GENDER) == 1
+    set_dino_variation(proc, dino_ptr, 2, gender=0)  # type: ignore[arg-type]
+    assert proc.read_u32(dino_ptr + OFF_ANIMAL_VARIATION) == 2
+    assert proc.read_u32(dino_ptr + OFF_ANIMAL_GENDER) == 0
+
+    # Verify Quetzalcoatlus flight-spline fallback when CAnimal+0x1464 resets to ~(0, y, 0)
+    cam_ptr, animal_mgr, pop_mgr, bucket, sp_def, flt_ptr = (
+        0x10C43FA0, 0x12531E80, 0x188D5230, 0x198E1FE0, 0x18D4B5B0, 0x1954E5C0
+    )
+    proc.write_u32(ADDR_CAMERA_MANAGER_PTR, cam_ptr)
+    proc.write_u32(ADDR_ANIMAL_MANAGER_PTR, animal_mgr)
+    proc.write_bytes(cam_ptr + OFF_CAM_POS, struct.pack("<3f", 2000.0, 400.0, -1700.0))
+    proc.write_bytes(cam_ptr + OFF_CAM_VIEW_PROJ, struct.pack("<16f", *([0.0] * 16)))
+    proc.write_u32(animal_mgr + OFF_ANIMAL_MGR_POP, pop_mgr)
+    proc.write_u32(pop_mgr + OFF_POP_BUCKETS_BEGIN, 0x1A000000)
+    proc.write_u32(pop_mgr + OFF_POP_BUCKETS_END, 0x1A000004)
+    proc.write_u32(0x1A000000, bucket)
+    proc.write_u32(bucket + OFF_BUCKET_SPECIES_DEF, sp_def)
+    q_bytes = b"animal.quetzalcoatlus_agent"
+    proc.write_u32(sp_def + OFF_SPECIES_NAME_BUF, 0x1B000000)
+    proc.write_bytes(0x1B000000, q_bytes)
+    proc.write_u32(sp_def + OFF_SPECIES_NAME_BUF + 0x10, len(q_bytes))
+    proc.write_u32(bucket + OFF_BUCKET_DINOS_BEGIN, 0x1A000100)
+    proc.write_u32(bucket + OFF_BUCKET_DINOS_END, 0x1A000104)
+    proc.write_u32(0x1A000100, dino_ptr)
+    proc.write_bytes(dino_ptr + OFF_ANIMAL_POS, struct.pack("<3f", -0.1, 262.0, 0.3))
+    proc.write_bytes(dino_ptr + OFF_ANIMAL_HEALTH, struct.pack("<f", 2000.0))
+    proc.write_u32(dino_ptr + OFF_ANIMAL_FLIGHT_PTR, flt_ptr)
+    proc.write_bytes(flt_ptr + 0x8C, struct.pack("<3f", 2521.0, 489.0, -1752.0))
+
+    frame = DinoEspReader().read_frame(proc, max_distance=0.0, hide_dead=True)  # type: ignore[arg-type]
+    assert frame is not None and len(frame.dinos) == 1
+    assert abs(frame.dinos[0].x - 2521.0) < 0.01 and abs(frame.dinos[0].z - (-1752.0)) < 0.01

@@ -237,8 +237,18 @@ class DinoEspOverlay(QWidget):
 
             if self._show_labels:
                 prefix = "★ " if dino.is_special else ""
-                suffix = " [Tot]" if dino.is_dead else (" [Spezial]" if dino.is_special else "")
-                label = f"{prefix}{dino.display_name}{suffix} [{int(round(dino.distance))}m]"
+                gender_sym = " ♂" if dino.gender == 0 else " ♀"
+                if dino.is_dead:
+                    info_part = " [Tot]"
+                else:
+                    hp_txt = (
+                        f"{dino.health / 1000.0:.0f}k HP"
+                        if dino.health >= 10000.0
+                        else f"{int(round(dino.health))} HP"
+                    )
+                    sp_tag = " [Spezial]" if dino.is_special else ""
+                    info_part = f"{sp_tag} | {hp_txt}"
+                label = f"{prefix}{dino.display_name}{gender_sym}{info_part} [{int(round(dino.distance))}m]"
                 tw = fm.horizontalAdvance(label) + 10
                 th = fm.height() + 4
                 pill = QRectF(sx - tw / 2.0, label_y - th, tw, th)

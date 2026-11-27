@@ -21,6 +21,7 @@ from PyQt6.QtCore import (
 from PyQt6.QtGui import QColor, QKeyEvent, QPainter, QWheelEvent
 from PyQt6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDoubleSpinBox,
     QFrame,
     QHBoxLayout,
@@ -33,7 +34,12 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ..core.dino_esp import DEFAULT_OUTLINE_THICKNESS, SPECIES_META, teleport_dinos_to_player
+from ..core.dino_esp import (
+    DEFAULT_OUTLINE_THICKNESS,
+    SPECIES_META,
+    convert_dinos_to_special,
+    teleport_dinos_to_player,
+)
 from ..core.trainer_cheats import (
     CHEATS,
     ActiveCheatState,
@@ -52,6 +58,7 @@ from ..core.world_live import (
 )
 from ..utils.trainer_hotkeys import GlobalHotkeyManager, format_qt_key_event
 from ..utils.trainer_sound import SoundFeedback
+from .dino_skin_picker import DinoSkinPickerDialog
 from .esp_overlay import DinoEspOverlay
 
 TARGET_EXE = "thehunterprimal.exe"
@@ -295,13 +302,70 @@ class CheatCard(QFrame):
         self.hotkey_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.hotkey_btn.setToolTip("Klicken, um Hotkey zu ändern (Backspace = Entfernen)")
         self.hotkey_btn.clicked.connect(lambda: on_hotkey_click(spec.id))
+
+        self._expand_btn: Optional[QPushButton] = None
+        self._sub_container: Optional[QWidget] = None
+        self._sub_toggles: dict[str, ToggleSwitch] = {}
+        if spec.sub_cheats:
+            self._expand_btn = QPushButton("▸ Optionen")
+            self._expand_btn.setObjectName("cheatsActionBtn")
+            self._expand_btn.setCheckable(True)
+            self._expand_btn.setChecked(False)
+            self._expand_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self._expand_btn.setStyleSheet("padding: 4px 10px; font-size: 11px;")
+            self._expand_btn.setToolTip("Aufklappen, um einzelne Stealth- & Friedlich-Optionen separat zu schalten.")
+            self._expand_btn.toggled.connect(self._on_expand_toggled)
+            top_row.addWidget(self._expand_btn)
+
         top_row.addWidget(self.hotkey_btn)
 
         root.addLayout(top_row)
 
+        if spec.sub_cheats:
+            self._sub_container = QWidget()
+            sub_lay = QVBoxLayout(self._sub_container)
+            sub_lay.setContentsMargins(52, 4, 0, 2)
+            sub_lay.setSpacing(6)
+            for sub in spec.sub_cheats:
+                sub_row = QHBoxLayout()
+                sub_row.setSpacing(10)
+                stog = ToggleSwitch()
+                stog.toggled.connect(lambda checked, sid=sub.id: on_toggle(sid, checked))
+                self._sub_toggles[sub.id] = stog
+                sub_row.addWidget(stog)
+
+                stxt = QVBoxLayout()
+                stxt.setSpacing(0)
+                sname = QLabel(sub.name)
+                sname.setStyleSheet("font-size: 12px; font-weight: 600; color: #E5E7EB;")
+                sdesc = QLabel(sub.description)
+                sdesc.setStyleSheet("font-size: 10px; color: #9CA3AF;")
+                stxt.addWidget(sname)
+                stxt.addWidget(sdesc)
+                sub_row.addLayout(stxt, stretch=1)
+                sub_lay.addLayout(sub_row)
+            self._sub_container.setVisible(False)
+            root.addWidget(self._sub_container)
+
         self._param_controls: dict[str, tuple[QSlider, QDoubleSpinBox]] = {}
         for p in spec.live_params:
             root.addLayout(self._build_param_row(p, param_values.get(p.key, p.default_val)))
+
+    def _on_expand_toggled(self, expanded: bool) -> None:
+        if self._sub_container is not None:
+            self._sub_container.setVisible(expanded)
+        if self._expand_btn is not None:
+            self._expand_btn.setText("▾ Optionen" if expanded else "▸ Optionen")
+
+    def set_sub_active_visual(self, sub_id: str, active: bool) -> None:
+        if sub_id in self._sub_toggles:
+            self._sub_toggles[sub_id].setCheckedSilent(active)
+
+    def set_card_highlight(self, toggle_checked: bool, border_active: bool) -> None:
+        self.toggle.setCheckedSilent(toggle_checked)
+        self.setProperty("active", border_active)
+        self.style().unpolish(self)
+        self.style().polish(self)
 
     def _build_param_row(self, p: LiveParamSpec, initial: float) -> QHBoxLayout:
         row = QHBoxLayout()
@@ -372,7 +436,13 @@ class CheatsView(QWidget):
 
         self._proc: Optional[ProcessHandle] = None
         self._active_cheats: dict[str, ActiveCheatState] = {}
-        self._specs: dict[str, CheatSpec] = {c.id: c for c in CHEATS}
+        self._specs: dict[str, CheatSpec] = {}
+        self._sub_to_parent: dict[str, str] = {}
+        for c in CHEATS:
+            self._specs[c.id] = c
+            for sub in c.sub_cheats:
+                self._specs[sub.id] = sub
+                self._sub_to_parent[sub.id] = c.id
         self._cards: dict[str, CheatCard] = {}
         self._listening_cheat_id: Optional[str] = None
 
@@ -382,7 +452,7 @@ class CheatsView(QWidget):
         self._hotkeys["esp_tp"] = "Ctrl+F12"
         self._hotkeys["tp_marker"] = "Ctrl+T"
         self._param_values: dict[str, dict[str, float]] = {
-            c.id: {p.key: p.default_val for p in c.live_params} for c in CHEATS
+            cid: {p.key: p.default_val for p in spec.live_params} for cid, spec in self._specs.items()
         }
         self._sound_enabled = True
         self._esp_max_distance: float = 500.0
@@ -790,6 +860,56 @@ class CheatsView(QWidget):
         self._esp_tp_hotkey_btn.setToolTip("Klicken, um Teleport-Hotkey zu ändern")
         self._esp_tp_hotkey_btn.clicked.connect(lambda: self._start_hotkey_capture("esp_tp"))
         esp_tp_row.addWidget(self._esp_tp_hotkey_btn)
+
+        self._esp_skin_picker_btn = QPushButton("🎨 Skin-Vorschau…")
+        self._esp_skin_picker_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._esp_skin_picker_btn.setToolTip(
+            "Öffnet die 3D-Vorschau aller Dino-Varianten. Ein Klick setzt Variante & Geschlecht (♂/♀) automatisch."
+        )
+        self._esp_skin_picker_btn.setStyleSheet(
+            "QPushButton { background-color: #1B283B; color: #7DD3FC; border: 1px solid #38BDF8; "
+            "border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; }"
+            "QPushButton:hover { background-color: #243854; border-color: #7DD3FC; }"
+        )
+        self._esp_skin_picker_btn.clicked.connect(self._on_open_skin_picker)
+        esp_tp_row.addWidget(self._esp_skin_picker_btn)
+
+        self._esp_make_special_btn = QPushButton("★ Ausgewählte zu Spezial machen")
+        self._esp_make_special_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._esp_make_special_btn.setToolTip(
+            "Wandelt alle ausgewählten normalen (lebenden) Dinos in seltene Spezial-Varianten (0/2) um. "
+            "Bei noch ungeladenen Dinos (>200m) lädt das Spiel beim Annähern/Teleportieren automatisch den seltenen Skin."
+        )
+        self._esp_make_special_btn.setStyleSheet(
+            "QPushButton { background-color: #2A2315; color: #FBBF24; border: 1px solid #855A18; "
+            "border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; }"
+            "QPushButton:hover { background-color: #3B301B; border-color: #F59E0B; }"
+        )
+        self._esp_make_special_btn.clicked.connect(self._on_convert_selected_dinos_to_special)
+        esp_tp_row.addWidget(self._esp_make_special_btn)
+
+        combo_style = (
+            "QComboBox { background-color: #1F242C; color: #E5E7EB; border: 1px solid #353E4E; "
+            "border-radius: 5px; padding: 4px 8px; font-size: 11px; }"
+            "QComboBox QAbstractItemView { background-color: #181C22; color: #E5E7EB; selection-background-color: #28303D; }"
+        )
+        self._esp_var_combo = QComboBox()
+        self._esp_var_combo.setStyleSheet(combo_style)
+        self._esp_var_combo.addItem("Var: Auto (0/2)", None)
+        self._esp_var_combo.addItem("Var: 0 (Spezial)", 0)
+        self._esp_var_combo.addItem("Var: 2 (Spezial)", 2)
+        self._esp_var_combo.addItem("Var: 1 (Normal)", 1)
+        self._esp_var_combo.setToolTip("Ziel-Variante für die Umwandlung (+0x141C).")
+        esp_tp_row.addWidget(self._esp_var_combo)
+
+        self._esp_gender_combo = QComboBox()
+        self._esp_gender_combo.setStyleSheet(combo_style)
+        self._esp_gender_combo.addItem("♂/♀: Behalten", None)
+        self._esp_gender_combo.addItem("♂ Männlich", 0)
+        self._esp_gender_combo.addItem("♀ Weiblich", 1)
+        self._esp_gender_combo.setToolTip("Ziel-Geschlecht für die Umwandlung (+0x1234, bestimmt das Skin-Modell mit).")
+        esp_tp_row.addWidget(self._esp_gender_combo)
+
         esp_tp_row.addStretch(1)
         esp_root.addLayout(esp_tp_row)
 
@@ -1033,6 +1153,8 @@ class CheatsView(QWidget):
             self._active_cheats.clear()
             for card in self._cards.values():
                 card.set_active_visual(False)
+                for sub in card.spec.sub_cheats:
+                    card.set_sub_active_visual(sub.id, False)
             self._esp_overlay.stop()
             self._esp_toggle.setCheckedSilent(False)
             self._esp_card.setProperty("active", False)
@@ -1082,6 +1204,11 @@ class CheatsView(QWidget):
             return
         if cheat_id == "tp_marker":
             self._on_teleport_to_marker()
+            return
+        spec = self._specs.get(cheat_id)
+        if spec is not None and spec.sub_cheats:
+            all_active = all(sub.id in self._active_cheats for sub in spec.sub_cheats)
+            self._on_toggle_cheat(cheat_id, not all_active)
             return
         currently_active = cheat_id in self._active_cheats
         self._on_toggle_cheat(cheat_id, not currently_active)
@@ -1239,6 +1366,86 @@ class CheatsView(QWidget):
             self._sound.play_error()
             self._set_status(str(exc), is_error=True)
 
+    def _on_open_skin_picker(self) -> None:
+        default_sp = next(iter(self._esp_species_filters), None) if len(self._esp_species_filters) == 1 else None
+        dlg = DinoSkinPickerDialog(
+            species_key=default_sp,
+            current_variation=self._esp_var_combo.currentData(),
+            current_gender=self._esp_gender_combo.currentData(),
+            lock_species=False,
+            title="Dinosaurier-Skin mit 3D-Vorschau wählen",
+            parent=self,
+        )
+        if dlg.exec() != DinoSkinPickerDialog.DialogCode.Accepted or dlg.selected_skin is None:
+            return
+        skin = dlg.selected_skin
+        var_idx = self._esp_var_combo.findData(skin.variation)
+        if var_idx >= 0:
+            self._esp_var_combo.setCurrentIndex(var_idx)
+        gen_idx = self._esp_gender_combo.findData(skin.gender)
+        if gen_idx >= 0:
+            self._esp_gender_combo.setCurrentIndex(gen_idx)
+
+        if self._proc is not None and self._proc.is_alive():
+            try:
+                count = convert_dinos_to_special(
+                    self._proc,
+                    species_filters={skin.species_key},
+                    max_distance=self._esp_max_distance,
+                    target_variation=skin.variation,
+                    target_gender=skin.gender,
+                )
+                self._sound.play_enable()
+                g_sym = "♂" if skin.gender == 0 else "♀"
+                if count > 0:
+                    self._set_status(
+                        f"🎨 {count}× {skin.species_name} auf '{skin.title}' (Var {skin.variation} · {g_sym}) gesetzt."
+                    )
+                else:
+                    self._set_status(
+                        f"Skin '{skin.species_name} — {skin.title}' (Var {skin.variation} · {g_sym}) vorausgewählt (keine {skin.species_name} im Bereich)."
+                    )
+            except Exception as exc:
+                self._sound.play_error()
+                self._set_status(f"Skin-Umwandlung fehlgeschlagen: {exc}", is_error=True)
+        else:
+            g_sym = "♂" if skin.gender == 0 else "♀"
+            self._set_status(
+                f"Skin '{skin.species_name} — {skin.title}' (Var {skin.variation} · {g_sym}) ausgewählt."
+            )
+
+    def _on_convert_selected_dinos_to_special(self) -> None:
+        if self._proc is None or not self._proc.is_alive():
+            self._sound.play_error()
+            self._set_status("Spiel nicht verbunden (thehunterprimal.exe).", is_error=True)
+            return
+        if not self._esp_species_filters:
+            self._sound.play_error()
+            self._set_status("Keine Dino-Art ausgewählt.", is_error=True)
+            return
+        try:
+            target_var = self._esp_var_combo.currentData()
+            target_gender = self._esp_gender_combo.currentData()
+            count = convert_dinos_to_special(
+                self._proc,
+                species_filters=self._esp_species_filters,
+                max_distance=self._esp_max_distance,
+                target_variation=target_var,
+                target_gender=target_gender,
+            )
+            self._sound.play_enable()
+            if count > 0:
+                v_txt = f"Var {target_var}" if target_var is not None else "Spezial (0/2)"
+                g_txt = "" if target_gender is None else (" ♂" if target_gender == 0 else " ♀")
+                self._set_status(
+                    f"★ {count} Dino(s) auf {v_txt}{g_txt} gesetzt (ungeladene Dinos erhalten automatisch den Skin)."
+                )
+            else:
+                self._set_status("Keine passenden Dinos der ausgewählten Arten im Bereich gefunden.")
+        except Exception as exc:
+            self._sound.play_error()
+            self._set_status(f"Spezial-Umwandlung fehlgeschlagen: {exc}", is_error=True)
+
     def _on_teleport_selected_dinos(self) -> None:
         if self._proc is None or not self._proc.is_alive():
             self._sound.play_error()
@@ -1263,9 +1470,104 @@ class CheatsView(QWidget):
             self._sound.play_error()
             self._set_status(f"Dino-Teleport fehlgeschlagen: {exc}", is_error=True)
 
+    def _sync_parent_group_visual(self, parent_id: str) -> None:
+        parent_spec = self._specs[parent_id]
+        card = self._cards[parent_id]
+        sub_ids = [s.id for s in parent_spec.sub_cheats]
+        all_on = all(sid in self._active_cheats for sid in sub_ids)
+        any_on = any(sid in self._active_cheats for sid in sub_ids)
+        card.set_card_highlight(toggle_checked=all_on, border_active=any_on)
+
     def _on_toggle_cheat(self, cheat_id: str, enable: bool) -> None:
-        card = self._cards[cheat_id]
         spec = self._specs[cheat_id]
+
+        # Parent group cheat (e.g. Friedliche Dinos & Stealth): toggle all sub-cheats together
+        if spec.sub_cheats:
+            card = self._cards[cheat_id]
+            if self._proc is None or not self._proc.is_alive():
+                card.set_card_highlight(False, False)
+                for sub in spec.sub_cheats:
+                    card.set_sub_active_visual(sub.id, False)
+                self._sound.play_error()
+                self._set_status("Spiel nicht verbunden (thehunterprimal.exe).", is_error=True)
+                return
+
+            errors: list[str] = []
+            for sub in spec.sub_cheats:
+                if enable:
+                    if sub.id not in self._active_cheats:
+                        try:
+                            state = sub.enable_fn(self._proc, self._param_values.get(sub.id, {}))
+                            self._active_cheats[sub.id] = state
+                            card.set_sub_active_visual(sub.id, True)
+                        except Exception as exc:
+                            card.set_sub_active_visual(sub.id, False)
+                            errors.append(f"{sub.name}: {exc}")
+                else:
+                    state = self._active_cheats.pop(sub.id, None)
+                    if state is not None:
+                        try:
+                            disable_cheat(self._proc, state)
+                        except Exception as exc:
+                            errors.append(f"{sub.name}: {exc}")
+                    card.set_sub_active_visual(sub.id, False)
+
+            self._sync_parent_group_visual(cheat_id)
+            if errors:
+                self._sound.play_error()
+                self._set_status(f"Fehler bei {spec.name}: {'; '.join(errors)}", is_error=True)
+            elif enable:
+                self._sound.play_enable()
+                self._set_status(f"{spec.name} (alle Optionen) aktiviert.")
+            else:
+                self._sound.play_disable()
+                self._set_status(f"{spec.name} (alle Optionen) deaktiviert.")
+            return
+
+        # Individual sub-cheat inside an expandable parent card
+        parent_id = self._sub_to_parent.get(cheat_id)
+        if parent_id is not None:
+            card = self._cards[parent_id]
+            if self._proc is None or not self._proc.is_alive():
+                card.set_sub_active_visual(cheat_id, False)
+                self._sync_parent_group_visual(parent_id)
+                self._sound.play_error()
+                self._set_status("Spiel nicht verbunden (thehunterprimal.exe).", is_error=True)
+                return
+
+            if enable:
+                if cheat_id in self._active_cheats:
+                    return
+                try:
+                    state = spec.enable_fn(self._proc, self._param_values.get(cheat_id, {}))
+                    self._active_cheats[cheat_id] = state
+                    card.set_sub_active_visual(cheat_id, True)
+                    self._sync_parent_group_visual(parent_id)
+                    self._sound.play_enable()
+                    self._set_status(f"{spec.name} aktiviert.")
+                except Exception as exc:
+                    card.set_sub_active_visual(cheat_id, False)
+                    self._sync_parent_group_visual(parent_id)
+                    self._sound.play_error()
+                    self._set_status(f"Fehler bei {spec.name}: {exc}", is_error=True)
+            else:
+                state = self._active_cheats.pop(cheat_id, None)
+                if state is not None:
+                    try:
+                        disable_cheat(self._proc, state)
+                    except Exception as exc:
+                        card.set_sub_active_visual(cheat_id, False)
+                        self._sync_parent_group_visual(parent_id)
+                        self._sound.play_error()
+                        self._set_status(f"Fehler beim Deaktivieren ({spec.name}): {exc}", is_error=True)
+                        return
+                card.set_sub_active_visual(cheat_id, False)
+                self._sync_parent_group_visual(parent_id)
+                self._sound.play_disable()
+                self._set_status(f"{spec.name} deaktiviert.")
+            return
+
+        card = self._cards[cheat_id]
 
         if self._proc is None or not self._proc.is_alive():
             card.set_active_visual(False)
@@ -1403,7 +1705,12 @@ class CheatsView(QWidget):
                     disable_cheat(self._proc, state)
                 except Exception:
                     pass
-            self._cards[cid].set_active_visual(False)
+            if cid in self._cards:
+                self._cards[cid].set_active_visual(False)
+            elif cid in self._sub_to_parent:
+                pid = self._sub_to_parent[cid]
+                self._cards[pid].set_sub_active_visual(cid, False)
+                self._sync_parent_group_visual(pid)
         self._sound.play_disable()
         self._set_status("Alle Cheats deaktiviert.")
 

@@ -237,6 +237,8 @@ class MainWindow(QMainWindow):
         # Page 4: Live-Cheats (AOB-Trainer)
         self.cheats_view = CheatsView(self)
         self.cheats_view.status_message.connect(self.statusBar().showMessage)
+        self.map_view.set_proc_provider(lambda: self.cheats_view._proc)
+        self.map_view.status_message.connect(self.statusBar().showMessage)
         self.stack.addWidget(self.cheats_view)
 
         main_layout.addWidget(self.stack, 1)

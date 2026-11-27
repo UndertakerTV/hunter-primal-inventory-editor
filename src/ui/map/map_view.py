@@ -5,21 +5,34 @@ smooth zoom/pan, hover tooltips, and click-to-set spawn point.
 """
 import json
 import math
+import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QPainter, QWheelEvent
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QFrame,
     QGraphicsView,
     QHBoxLayout,
     QLabel,
+    QMenu,
+    QPushButton,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
 
 from ...config import CAMPS_DB_PATH, MAP_IMAGE_PATH
+from ...core.dino_esp import (
+    DinoEspReader,
+    SPECIES_META,
+    SPECIES_SPECIAL_VARIATIONS,
+    set_dino_variation,
+)
+from ...core.world_live import sample_terrain_height, teleport_player_to_coords
+from ..dino_skin_picker import DinoSkinPickerDialog, find_skin_spec
 from .camp_marker_item import CATEGORY_COLORS
 from .map_controls_hud import (
     MapControlsPanel,
@@ -40,8 +53,9 @@ class MapView(QWidget):
     fog_mode_selected = pyqtSignal(str)
     reveal_map_requested = pyqtSignal()
     reset_fog_requested = pyqtSignal()
+    status_message = pyqtSignal(str, int)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, get_proc: Optional[Callable[[], Any]] = None):
         super().__init__(parent)
 
         self.camps: List[Dict[str, Any]] = []
@@ -49,6 +63,15 @@ class MapView(QWidget):
         self._current_zoom: float = 1.0
         self.current_fog_mode: str = "island"
         self.fog_visible: bool = True
+        self._get_proc = get_proc
+        self._live_reader = DinoEspReader()
+        self._show_live_dinos: bool = True
+        self._show_live_special_only: bool = False
+        self._show_live_chests: bool = True
+        self._show_camps: bool = True
+        self._show_player: bool = True
+        self._live_species_filters: set[str] = set(SPECIES_META.keys())
+        self._live_icon_size: int = 32
 
         self._init_ui()
         self._load_camps_data()
@@ -61,6 +84,12 @@ class MapView(QWidget):
         self._spawn_btn_timer = QTimer(self)
         self._spawn_btn_timer.setSingleShot(True)
         self._spawn_btn_timer.timeout.connect(self._reset_spawn_button)
+
+        self._live_map_timer = QTimer(self)
+        self._live_map_timer.setInterval(500)
+        self._live_map_timer.timeout.connect(self._poll_live_entities)
+        if not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            self._live_map_timer.start()
 
     def _init_ui(self):
         main_layout = QVBoxLayout(self)
@@ -95,6 +124,8 @@ class MapView(QWidget):
 
         self.scene = MapScene(self)
         self.scene.camp_clicked.connect(self._on_marker_clicked)
+        self.scene.live_teleport_requested.connect(self._on_live_teleport_requested)
+        self.scene.live_dino_context_menu.connect(self._on_live_dino_context_menu)
 
         self.graphics_view = QGraphicsView(self.scene)
         self.graphics_view.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -137,6 +168,126 @@ class MapView(QWidget):
         self.controls_panel.update_fog_buttons_style("island", self.fog_visible)
         self.controls_panel.adjustSize()
         self.controls_panel.move(20, 20)
+
+        # 3b. Floating Live-Radar & Layer Filter HUD (top-left, collapsible)
+        self._live_hud = QFrame(self.graphics_view)
+        self._live_hud.setStyleSheet(
+            "QFrame { background-color: rgba(21, 25, 34, 0.92); border: 1px solid #2B3545; border-radius: 8px; }"
+            "QPushButton { background-color: #1D232F; color: #9CA3AF; border: 1px solid #313D50; "
+            "border-radius: 4px; font-size: 11px; font-weight: bold; padding: 4px 8px; }"
+            "QPushButton:checked { background-color: #16302A; color: #34D399; border: 1px solid #10B981; }"
+            "QPushButton:hover { border-color: #5DADE2; }"
+            "QCheckBox { color: #CBD5E1; font-size: 11px; font-weight: 600; spacing: 5px; }"
+        )
+        hud_root = QVBoxLayout(self._live_hud)
+        hud_root.setContentsMargins(8, 6, 8, 6)
+        hud_root.setSpacing(6)
+
+        top_bar = QHBoxLayout()
+        top_bar.setSpacing(6)
+
+        self._live_status_lbl = QLabel("○ Live-Radar")
+        self._live_status_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: bold; border: none;")
+        top_bar.addWidget(self._live_status_lbl)
+
+        self._btn_live_dinos = QPushButton("🦖 Dinos")
+        self._btn_live_dinos.setCheckable(True)
+        self._btn_live_dinos.setChecked(self._show_live_dinos)
+        self._btn_live_dinos.setToolTip("Blendet alle Live-Dinos auf der Karte ein oder aus.")
+        self._btn_live_dinos.toggled.connect(self._on_live_filter_changed)
+        top_bar.addWidget(self._btn_live_dinos)
+
+        self._btn_live_special = QPushButton("★ Spezial")
+        self._btn_live_special.setCheckable(True)
+        self._btn_live_special.setChecked(self._show_live_special_only)
+        self._btn_live_special.setToolTip("Filtert die Live-Karte auf seltene Spezial-Dinos.")
+        self._btn_live_special.toggled.connect(self._on_live_filter_changed)
+        top_bar.addWidget(self._btn_live_special)
+
+        self._btn_live_chests = QPushButton("📦 Kisten")
+        self._btn_live_chests.setCheckable(True)
+        self._btn_live_chests.setChecked(self._show_live_chests)
+        self._btn_live_chests.setToolTip("Blendet alle gespawnten Kisten ein oder aus.")
+        self._btn_live_chests.toggled.connect(self._on_live_filter_changed)
+        top_bar.addWidget(self._btn_live_chests)
+
+        self._btn_live_expand = QPushButton("▾ Filter")
+        self._btn_live_expand.setCheckable(True)
+        self._btn_live_expand.setChecked(True)
+        self._btn_live_expand.setToolTip("Filter- & Größen-Optionen ein-/ausklappen.")
+        self._btn_live_expand.toggled.connect(self._on_live_panel_toggled)
+        top_bar.addWidget(self._btn_live_expand)
+        hud_root.addLayout(top_bar)
+
+        self._live_filter_panel = QWidget()
+        self._live_filter_panel.setStyleSheet("background: transparent; border: none;")
+        fp_lay = QVBoxLayout(self._live_filter_panel)
+        fp_lay.setContentsMargins(2, 2, 2, 2)
+        fp_lay.setSpacing(5)
+
+        # Row 1: Map layers (Camps & Player)
+        layer_row = QHBoxLayout()
+        layer_row.setSpacing(10)
+        self._chk_show_camps = QCheckBox("Lager (25)")
+        self._chk_show_camps.setChecked(self._show_camps)
+        self._chk_show_camps.toggled.connect(self._on_live_filter_changed)
+        layer_row.addWidget(self._chk_show_camps)
+
+        self._chk_show_player = QCheckBox("Spieler")
+        self._chk_show_player.setChecked(self._show_player)
+        self._chk_show_player.toggled.connect(self._on_live_filter_changed)
+        layer_row.addWidget(self._chk_show_player)
+
+        btn_sp_all = QPushButton("Alle Arten")
+        btn_sp_all.setStyleSheet("padding: 2px 6px; font-size: 10px;")
+        btn_sp_all.clicked.connect(lambda: self._set_all_live_species(True))
+        layer_row.addWidget(btn_sp_all)
+
+        btn_sp_none = QPushButton("Keine")
+        btn_sp_none.setStyleSheet("padding: 2px 6px; font-size: 10px;")
+        btn_sp_none.clicked.connect(lambda: self._set_all_live_species(False))
+        layer_row.addWidget(btn_sp_none)
+        layer_row.addStretch(1)
+        fp_lay.addLayout(layer_row)
+
+        # Row 2: Per-species checkboxes
+        sp_row = QHBoxLayout()
+        sp_row.setSpacing(8)
+        self._live_species_checks: dict[str, QCheckBox] = {}
+        for sp_key, meta in SPECIES_META.items():
+            disp, col_hex = meta[0], meta[1]
+            chk = QCheckBox(disp)
+            chk.setChecked(True)
+            chk.setStyleSheet(f"color: {col_hex}; font-size: 11px; font-weight: 600;")
+            chk.toggled.connect(self._on_live_filter_changed)
+            self._live_species_checks[sp_key] = chk
+            sp_row.addWidget(chk)
+        sp_row.addStretch(1)
+        fp_lay.addLayout(sp_row)
+
+        # Row 3: Icon size slider
+        size_row = QHBoxLayout()
+        size_row.setSpacing(8)
+        sz_lbl = QLabel("Icon-Größe:")
+        sz_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: 600;")
+        size_row.addWidget(sz_lbl)
+
+        self._live_size_slider = QSlider(Qt.Orientation.Horizontal)
+        self._live_size_slider.setRange(16, 60)
+        self._live_size_slider.setValue(self._live_icon_size)
+        self._live_size_slider.setFixedWidth(160)
+        self._live_size_slider.valueChanged.connect(self._on_live_size_changed)
+        size_row.addWidget(self._live_size_slider)
+
+        self._live_size_val_lbl = QLabel(f"{self._live_icon_size} px")
+        self._live_size_val_lbl.setStyleSheet("color: #E5E7EB; font-size: 11px; font-weight: 600; min-width: 36px;")
+        size_row.addWidget(self._live_size_val_lbl)
+        size_row.addStretch(1)
+        fp_lay.addLayout(size_row)
+
+        hud_root.addWidget(self._live_filter_panel)
+        self._live_hud.adjustSize()
+        self._live_hud.move(20, 20)
 
         # 4. Bottom Selected Camp Card Panel
         self.card_panel = SelectedCampCardPanel()
@@ -275,11 +426,13 @@ class MapView(QWidget):
         if emit_signal:
             self.camp_selected.emit(camp)
 
-    def set_player_marker_position(self, ingame_x: float, ingame_z: float):
+    def set_player_marker_position(self, ingame_x: float, ingame_z: float, yaw_deg: Optional[float] = None):
         if self.scene.player_marker:
             px = 2048.0 + float(ingame_x) / 8.0
             py = 2048.0 + float(ingame_z) / 8.0
             self.scene.player_marker.setPos(px, py)
+            if yaw_deg is not None:
+                self.scene.player_marker.set_yaw(yaw_deg)
             self.scene.player_marker.setVisible(True)
             self.scene.player_marker.update()
 
@@ -338,6 +491,143 @@ class MapView(QWidget):
     def _on_fog_box_clicked(self):
         self.set_fog_mode("box")
         self.fog_mode_selected.emit("box")
+
+    def set_proc_provider(self, get_proc: Callable[[], Any]) -> None:
+        self._get_proc = get_proc
+
+    def _on_live_panel_toggled(self, expanded: bool) -> None:
+        self._live_filter_panel.setVisible(expanded)
+        self._btn_live_expand.setText("▾ Filter" if expanded else "▸ Filter")
+        self._live_hud.adjustSize()
+
+    def _set_all_live_species(self, checked: bool) -> None:
+        for chk in self._live_species_checks.values():
+            chk.blockSignals(True)
+            chk.setChecked(checked)
+            chk.blockSignals(False)
+        self._on_live_filter_changed()
+
+    def _on_live_size_changed(self, value: int) -> None:
+        self._live_icon_size = int(value)
+        self._live_size_val_lbl.setText(f"{self._live_icon_size} px")
+        self._poll_live_entities()
+
+    def _on_live_filter_changed(self) -> None:
+        self._show_live_dinos = self._btn_live_dinos.isChecked()
+        self._show_live_special_only = self._btn_live_special.isChecked()
+        self._show_live_chests = self._btn_live_chests.isChecked()
+        self._show_camps = self._chk_show_camps.isChecked()
+        self._show_player = self._chk_show_player.isChecked()
+        self._live_species_filters = {
+            k for k, chk in self._live_species_checks.items() if chk.isChecked()
+        }
+        self.scene.set_camps_visible(self._show_camps)
+        if self.scene.player_marker is not None:
+            self.scene.player_marker.setVisible(self._show_player)
+        self._poll_live_entities()
+
+    def _poll_live_entities(self) -> None:
+        if not self.isVisible() or self._get_proc is None:
+            return
+        proc = self._get_proc()
+        if proc is None or not proc.is_alive():
+            self.scene.clear_live_entities()
+            self._live_status_lbl.setText("○ Live-Radar")
+            self._live_status_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: bold; border: none;")
+            self._live_hud.adjustSize()
+            return
+
+        frame = self._live_reader.read_frame(
+            proc,
+            max_distance=0.0,
+            hide_dead=True,
+            species_filters=self._live_species_filters,
+            only_special=self._show_live_special_only,
+            show_chests=self._show_live_chests,
+        )
+        if frame is None:
+            return
+
+        cx, _cy, cz = frame.camera_pos
+        if abs(cx) > 1.0 or abs(cz) > 1.0:
+            self.set_player_marker_position(cx, cz, yaw_deg=frame.camera_yaw_deg)
+            if self.scene.player_marker is not None:
+                self.scene.player_marker.setVisible(self._show_player)
+
+        dinos = frame.dinos if self._show_live_dinos else []
+        chests = frame.chests if self._show_live_chests else []
+        self.scene.update_live_dinos(dinos, icon_size=float(self._live_icon_size))
+        self.scene.update_live_chests(chests, icon_size=float(max(16, self._live_icon_size - 4)))
+
+        self._live_status_lbl.setText(f"● Live ({len(dinos)} Dinos | {len(chests)} Kisten)")
+        self._live_status_lbl.setStyleSheet("color: #34D399; font-size: 11px; font-weight: bold; border: none;")
+        self._live_hud.adjustSize()
+
+    def _on_live_dino_context_menu(self, dino, screen_pos) -> None:
+        menu = QMenu(self)
+        g_sym = "♂" if dino.gender == 0 else "♀"
+        cur_skin = find_skin_spec(dino.species_key, dino.variation, dino.gender)
+        skin_txt = f" · {cur_skin.title}" if cur_skin else ""
+        hdr = menu.addAction(f"{dino.display_name}{skin_txt}  (Var {dino.variation} | {g_sym})")
+        hdr.setEnabled(False)
+        menu.addSeparator()
+
+        act_tp = menu.addAction(f"📍 Zu {dino.display_name} teleportieren")
+        act_tp.triggered.connect(
+            lambda: self._on_live_teleport_requested(
+                dino.x, dino.z, f"{dino.display_name} ({int(round(dino.distance))}m)"
+            )
+        )
+
+        act_picker = menu.addAction("🎨 Aussehen / Skin mit Vorschau wählen…")
+        act_picker.triggered.connect(lambda _=False, d=dino: self._open_live_dino_skin_picker(d))
+
+        menu.exec(screen_pos)
+
+    def _open_live_dino_skin_picker(self, dino) -> None:
+        dlg = DinoSkinPickerDialog(
+            species_key=dino.species_key,
+            current_variation=dino.variation,
+            current_gender=dino.gender,
+            lock_species=True,
+            title=f"{dino.display_name} — Aussehen (Skin) wählen",
+            parent=self,
+        )
+        if dlg.exec() == DinoSkinPickerDialog.DialogCode.Accepted and dlg.selected_skin is not None:
+            skin = dlg.selected_skin
+            self._apply_live_dino_variation(dino, skin.variation, skin.gender)
+
+    def _apply_live_dino_variation(self, dino, variation: int, gender: Optional[int] = None) -> None:
+        if self._get_proc is None:
+            return
+        proc = self._get_proc()
+        if proc is None or not proc.is_alive():
+            self.status_message.emit("Spiel nicht verbunden.", 4000)
+            return
+        try:
+            set_dino_variation(proc, dino.ptr, variation, gender=gender, species_key=dino.species_key)
+            g_txt = "" if gender is None else (" ♂" if gender == 0 else " ♀")
+            label = f"Spezial-Variante {variation}{g_txt}" if variation != 1 else f"Normal (1){g_txt}"
+            self.status_message.emit(f"{dino.display_name} auf {label} gesetzt.", 4000)
+            self._poll_live_entities()
+        except Exception as exc:
+            self.status_message.emit(f"Variante konnte nicht gesetzt werden: {exc}", 4000)
+
+    def _on_live_teleport_requested(self, x: float, z: float, label: str) -> None:
+        if self._get_proc is None:
+            return
+        proc = self._get_proc()
+        if proc is None or not proc.is_alive():
+            self.status_message.emit("Spiel nicht verbunden (Teleport nicht möglich).", 4000)
+            return
+        try:
+            safe_y = sample_terrain_height(proc, x, z)
+            tx, ty, tz = teleport_player_to_coords(proc, x, safe_y, z)
+            self.status_message.emit(
+                f"Live-Karte Teleport -> {label} ({tx:.0f}, {ty:.0f}, {tz:.0f}).", 4000
+            )
+        except Exception as exc:
+            self.status_message.emit(f"Karten-Teleport fehlgeschlagen: {exc}", 4000)
 
     def _on_fog_reset_clicked(self):
         self.set_fog_mode("reset")

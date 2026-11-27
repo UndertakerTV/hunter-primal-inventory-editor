@@ -58,40 +58,27 @@ class CampMarkerItem(QGraphicsItem):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
 
-        cat_id = self.camp.get("category_id", "crown")
-        cat_color = QColor(CATEGORY_COLORS.get(cat_id, "#E5A93C"))
-
-        # 1. Pulsing ring when selected
+        # 1. Subtle soft glow ONLY when hovered or active spawn point (no distracting rings around camps)
         if self.is_selected:
-            pulse_radius = 24.0 + 8.0 * abs(self._pulse_phase)
-            pulse_alpha = int(180 * (1.0 - abs(self._pulse_phase) * 0.7))
-            pulse_color = QColor(cat_color.red(), cat_color.green(), cat_color.blue(), pulse_alpha)
-            painter.setPen(QPen(pulse_color, 2.5))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawEllipse(QPointF(0, 0), pulse_radius, pulse_radius)
-
-            # Static inner highlight ring
-            painter.setPen(QPen(QColor("#FFFFFF"), 2.0))
-            painter.drawEllipse(QPointF(0, 0), 22, 22)
-
-        # 2. Hover glow
-        if self.is_hovered:
             glow = QRadialGradient(0, 0, 26)
-            glow.setColorAt(0.0, QColor(cat_color.red(), cat_color.green(), cat_color.blue(), 120))
-            glow.setColorAt(1.0, QColor(cat_color.red(), cat_color.green(), cat_color.blue(), 0))
+            glow.setColorAt(0.0, QColor(52, 211, 153, 175))
+            glow.setColorAt(0.65, QColor(16, 185, 129, 75))
+            glow.setColorAt(1.0, QColor(16, 185, 129, 0))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QBrush(glow))
             painter.drawEllipse(QPointF(0, 0), 26, 26)
+        elif self.is_hovered:
+            glow = QRadialGradient(0, 0, 24)
+            glow.setColorAt(0.0, QColor(255, 255, 255, 100))
+            glow.setColorAt(1.0, QColor(255, 255, 255, 0))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QBrush(glow))
+            painter.drawEllipse(QPointF(0, 0), 24, 24)
 
-        # 3. Base circular plate
-        plate_radius = self.half_size + 3.0
-        painter.setPen(QPen(cat_color, 1.5))
-        painter.setBrush(QBrush(QColor(16, 20, 26, 220)))
-        painter.drawEllipse(QPointF(0, 0), plate_radius, plate_radius)
-
-        # 4. Official Camp Icon
+        # 2. Official Camp Icon directly (clean, no outer circle border)
         if not self.icon_pixmap.isNull():
-            target_rect = QRectF(-self.half_size, -self.half_size, self.icon_size, self.icon_size)
+            sz = self.icon_size * (1.12 if (self.is_hovered or self.is_selected) else 1.0)
+            target_rect = QRectF(-sz / 2.0, -sz / 2.0, sz, sz)
             painter.drawPixmap(target_rect.toRect(), self.icon_pixmap)
 
     def set_selected(self, selected: bool):
@@ -137,8 +124,8 @@ class CampMarkerItem(QGraphicsItem):
                 <span style="color: #4CAF50;">Y:</span> <b>{y:+.0f}</b> (Nord/Süd)<br>
                 <span style="color: #3CB5E5;">Höhe:</span> <b>{z:.0f} m</b>
             </div>
-            <div style="font-size: 10px; color: #E5A93C; margin-top: 6px; border-top: 1px solid #222933; padding-top: 4px;">
-                <i>Klicken zum Festlegen als Spawnpunkt</i>
+            <div style="font-size: 10px; color: #34D399; margin-top: 6px; border-top: 1px solid #222933; padding-top: 4px;">
+                <i>Rechtsklick: Teleportieren oder als Spawnpunkt festlegen</i>
             </div>
         </div>
         """

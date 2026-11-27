@@ -47,12 +47,13 @@ Ein professioneller, nativer GUI-Editor für *theHunter: Primal* (`tHPsave.sav` 
     * **Strg + 5**: Live-Cheats & Dino-ESP
   - Rechtsbündige Schnell-Aktionen: `[ ⚡ Presets ▾ ]` und `[ 🗑 Inventar leeren ]`.
 
-- **Interaktive Insel-Weltkarte & Spawnpunkt-Manager ("🗺 Karte & Spawnpunkte")**:
-  - Gestochen scharfe, voll zoombare und verschiebbare 4096×4096 px Satellitenkarte von *Primal Eden*.
-  - Alle 25 offiziellen Lager und Außenposten mit authentischen Karten-Icons nach **6 offiziellen Kategorien**: *Krone (Crown)*, *Forschung (Research)*, *Militär (Military)*, *Pionier (Pioneer)*, *Behelfsmäßig (Makeshift)* und *Tribal*.
-  - 2-Stufen-Spawnauswahl: Klick zur Vorschau (rotes Fadenkreuz) und Commit-Button `[ 📍 Als Spawnpunkt festlegen ]` zur dauerhaften Übernahme ins Savegame.
-  - Grüner Positionsmarker zeigt immer den aktuellen Spieler-Spawnpunkt im Spiel.
-  - **Zentrale Steuerung des Nebels des Krieges (Fog of War)**: Exklusiv auf dieser Seite gebündelt mit 3 Savegame-Aufdeckmodi (*Insel*, *Block*, *Reset*) und lokaler Sicht-Umschaltung `[ 👁️ Nebel anzeigen ]`.
+- **Interaktive 4K-Weltkarte, Live-Radar & Spawnpunkt-Manager ("🗺 Karte & Spawnpunkte")**:
+  - Gestochen scharfe, voll zoombare und verschiebbare 4096×4096 px Satellitenkarte von *Primal Eden* mit **einheitlicher, überlappungsfreier Top-Toolbar** (`🦖 Dinos`, `★ Spezial`, `📦 Kisten`, `🏕 Lager`, `🧭 Spieler`, aufklappbarer `Filter`-Drawer sowie Zoom- & Nebelsteuerung).
+  - **Live-Dino- & Kisten-Radar:** Zeigt alle gespawnten Dinos (mit offiziellen HunterMate-Silhouetten, goldener Hervorhebung für Spezial-Varianten) und Ausrüstungs-Kisten in Echtzeit auf der Karte.
+  - **Visuelles Kisten-Popup:** Linksklick auf eine Kiste öffnet ein Popup mit den **echten Item-Bildern**, deutschen Namen, Stückzahlen und 1-Klick-Teleport.
+  - **Drehbare Spieler-Blickrichtung:** Der grüne Spieler-Marker zeigt Position, Sichtkegel und aktuelle Blickrichtung live aus dem Spiel.
+  - **Rechtsklick-Aktionen:** Rechtsklick auf einen Dino öffnet den **3D-Skin-Picker** oder teleportiert direkt dorthin; Rechtsklick auf eines der 25 Lager erlaubt **Live-Teleport** oder **Spawnpunkt im Savegame festlegen** (inkl. visuellem Toast-Feedback).
+  - **Zentrale Steuerung des Nebels des Krieges (Fog of War):** Exklusiv auf dieser Seite gebündelt mit 3 Savegame-Aufdeckmodi (*Insel*, *Block 64×64*, *Reset*) und lokaler Sicht-Umschaltung `👁 Nebel`.
 
 - **Aufgeräumtes Spieler- & Welteinstellungen-Dashboard ("⚙️ Spieler & Welt")**:
   - **Spieler-Attribute & Ressourcen**: Tokens (`tokens`), Erfahrungspunkte (`xp`), Gesundheit (`health`), Steine (`collectable.rock`) mit Max- & Heil-Schnelltasten.
@@ -93,11 +94,13 @@ Die primäre Arbeitsfläche für Waffen, Visiere, Munition, Werkzeuge, den 10×3
 ---
 
 ### 2. 🗺 Karte & Spawnpunkte
-Vollständig navigierbare 4K-Inselkarte zur Auswahl und Speicherung deines Spawnpunktes an einem der 25 Camps sowie exklusive Zentrale für den Nebel des Krieges:
+Vollständig navigierbare 4K-Inselkarte mit einheitlicher Top-Leiste, Live-Dino- & Kisten-Radar, 3D-Skin-Auswahl, visuellem Kisten-Inhalt-Popup, Rechtsklick-Lager-Steuerung und zentralem Nebel des Krieges:
 ![Karte & Spawnpunkte](assets/images/screenshot_page_map.png)
 
-- **25 Camps in 6 Kategorien**: Alle Außenposten mit offiziellen Ingame-Icons (*Krone*, *Forschung*, *Militär*, *Pionier*, *Behelfsmäßig / Makeshift*, *Tribal*).
-- **Zentraler Fog of War**: Schnellumschaltung zwischen den 3 verifizierten Savegame-Bitmask-Modi (*Insel*, *Block*, *Reset*) und lokaler Sicht-Umschaltung `[ 👁️ Nebel anzeigen ]`.
+- **Live-Radar & Layer-Pills:** Einheitliche Umschalter für *Dinos*, *Spezial*, *Kisten*, *Lager* und *Spieler* plus ausklappbarem Filter für Dino-Arten, Icon-Größe (`16–60 px`) und Savegame-Nebel.
+- **Kisten-Inhalt mit echten Item-Bildern:** Linksklick auf eine Kiste zeigt alle enthaltenen Gegenstände inkl. offizieller Item-Icons, Stückzahl und direktem Teleport-Button; Doppelklick teleportiert sofort.
+- **Lager & Spawnpunkte (25 Camps):** Rechtsklick auf ein Lager bietet Live-Teleport sowie *„Als Spawnpunkt im Savegame festlegen“* mit grünem Toast-Feedback.
+- **Zentraler Fog of War:** Schnellumschaltung zwischen den 3 verifizierten Savegame-Bitmask-Modi (*Insel*, *Block 64×64*, *Reset*) und lokaler Sicht-Umschaltung `👁 Nebel`.
 
 ---
 
@@ -124,7 +127,8 @@ Eingebetteter 32-Bit-x86-Trainer mit AOB-Code-Caves, Live-Parametern, globalen H
 ![Native 3D-Ingame-Outlines im Spiel](assets/images/screenshot_esp_outlines.jpg)
 
 - **Native 3D-Ingame-Outlines (Silhouetten):** Nutzt den echten Fernglas-Spotting-Shader der Engine direkt auf den 3D-Dino-Modellen – gestochen scharfe Silhouetten (auch durch Vegetation) mit live einstellbarer Liniendicke (`1–20 px`, Standard `2 px`) und Farbcodierung nach Dino-Art.
-- **Spezial-/Seltene Dinos (`★ Nur Spezial`):** Erkennt seltene Farb-/Primal-Varianten automatisch, hebt sie golden hervor und filtert auf Wunsch sowohl ESP als auch Dino-Teleport gezielt auf Spezial-Dinos.
+- **Visueller 3D-Skin-Picker (`🎨 Skin-Vorschau…`):** Zeigt gerenderte 3D-Vorschaubilder aller **22 Dino-Varianten** (inkl. automatischer Freischaltung des **Alpha-/Mama-T-Rex `t_rex_05`** für normale T-Rexe) – ein Klick setzt Variante und Geschlecht (`♂/♀`) automatisch.
+- **Spezial-/Seltene Dinos (`★ Nur Spezial`):** Erkennt seltene Farb-/Primal-Varianten automatisch, hebt sie golden hervor und zeigt in den Nametags zusätzlich Geschlecht (`♂/♀`) und HP an.
 - **Flexible Darstellung:** **Ingame-Outlines**, **3D-Boxen** und **Nametags** lassen sich einzeln ein- oder ausschalten; tote (bzw. ausgeweidete) Dinos werden sauber gefiltert.
 - **Kisten-ESP mit Live-Inhalt:** Zeigt alle gespawnten, noch nicht geleerten Ausrüstungs-Kisten im Umkreis inklusive exakter Item-Liste und Stückzahl an.
 - **Dino-Teleport (`Ctrl+F12`):** Teleportiert alle ausgewählten (lebenden) Dinos – inklusive fliegender *Quetzalcoatlus* – 20 m vor dich.
@@ -132,14 +136,14 @@ Eingebetteter 32-Bit-x86-Trainer mit AOB-Code-Caves, Live-Parametern, globalen H
 #### Welt & Wetter (Live im laufenden Spiel)
 - **Tageszeit & Zeit einfrieren:** Stufenloser 0–24-Uhr-Regler mit Presets (*Morgen*, *Mittag*, *Abend*, *Nacht*) und *Zeit einfrieren*.
 - **Wetterstärke:** Live-Regler von *Klar / Sonnig (0.0)* bis *Sturm (2.0)* ohne Neustart oder Neuladen.
-- **Karten-Marker-Teleport (`Ctrl+T`):** Teleportiert dich direkt an den Punkt, den du auf der Ingame-Karte (HunterMate / Tab) markiert hast – inklusive automatischer Geländehöhen-Berechnung.
+- **Karten-Marker-Teleport (`Ctrl+T`):** Teleportiert dich direkt an den Punkt, den du auf der Ingame-Karte (HunterMate / Tab) markiert hast – inklusive automatischer Geländehöhen-Berechnung und automatischer Synchronisation mit aktivem **Fly-Skript**.
 - **Karte komplett aufdecken (Live):** Entfernt den schwarzen Fog-of-War-Schleier sofort im laufenden Spiel.
 
 #### 12 Live-Cheats (AOB-Code-Caves)
 - **Charakter & Überleben:** *Unlimited Health*, *Unlimited Stamina*
-- **Bewegung & Physik:** *Speedhack v.3* (ruckelfrei), *Fly Skript*, *90° Wall-Climb / MaxSlope Deactivated*
+- **Bewegung & Physik:** *Speedhack v.3* (ruckelfrei), *Fly Skript* (kompatibel mit allen Teleports), *90° Wall-Climb / MaxSlope Deactivated*
 - **Waffen & Kampf:** *No Reload*, *Unlimited Ammo*, *No Recoil*, *No Sway*, *One Hit Kill*
-- **KI & Welt:** *Dinos einfrieren* (inkl. Quetzalcoatlus-Flugbahn), *Friedliche Dinos* (deaktiviert Aggression & Angriffe)
+- **KI & Stealth:** *Dinos einfrieren* (inkl. Quetzalcoatlus-Flugbahn ohne Spawn-Blockade), *Friedliche Dinos & Stealth* (aufklappbare Ghost-Modus-Gruppe: Keine Aggression, Lautlos, Geruchlos & Unsichtbar)
 
 ---
 

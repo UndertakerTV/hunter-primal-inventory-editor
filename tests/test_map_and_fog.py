@@ -93,14 +93,9 @@ def test_map_and_spawn_point_feature():
     assert map_view.scene.camp_markers["sir_arthurs_folly"].is_selected is False
     assert len(selected_signals) == 1
     assert selected_signals[0]["id"] == "bushwhack_meadows"
-    assert map_view.btn_set_spawn.isEnabled() is True
-    assert "📍" in map_view.btn_set_spawn.text()
-
-    # Test visual feedback on button
+    # Test visual toast feedback on spawn confirmation
     map_view.show_spawn_confirmed()
-    assert "✓" in map_view.btn_set_spawn.text()
-    map_view._reset_spawn_button()
-    assert "📍" in map_view.btn_set_spawn.text()
+    assert "✓" in map_view._toast_lbl.text()
 
     # Test setting active camp by coordinates
     map_view.set_active_camp_by_coordinates(440.0, -1451.0)
@@ -110,7 +105,6 @@ def test_map_and_spawn_point_feature():
     # Test clearing player marker
     map_view.clear_player_marker()
     assert map_view.selected_camp is None
-    assert map_view.btn_set_spawn.isEnabled() is False
 
     # 4. Verify MainWindow Integration
     win = MainWindow()
@@ -136,11 +130,10 @@ def test_map_and_spawn_point_feature():
 
     assert win.map_view.selected_camp["id"] == "the_great_egg"
     assert win.map_view.scene.camp_markers["the_great_egg"].is_selected is True
-    assert "📍" in win.map_view.btn_set_spawn.text()
     assert win.inventory_manager.player_position == old_pos
 
-    # Active Commit
-    win.map_view.btn_set_spawn.click()
+    # Active Commit via right-click camp action
+    win.map_view._commit_camp_spawn(win.map_view.selected_camp)
     app.processEvents()
 
     pos = win.inventory_manager.player_position
@@ -151,7 +144,7 @@ def test_map_and_spawn_point_feature():
     assert win.map_view.scene.player_marker.isVisible() is True
     assert win.map_view.scene.player_marker.pos().x() == 2048.0 + 4711.0 / 8.0
     assert win.map_view.scene.player_marker.pos().y() == 2048.0 + (-3341.0) / 8.0
-    assert "✓" in win.map_view.btn_set_spawn.text()
+    assert "✓" in win.map_view._toast_lbl.text()
     assert "Spawnpunkt erfolgreich auf" in win.statusBar().currentMessage()
 
 
@@ -236,42 +229,39 @@ def test_fog_of_war_feature():
     app.processEvents()
     assert win.inventory_manager.get_active_fog_mode() == "island"
     assert map_view.scene.fog_overlay_item.mode == "island"
-    assert "#2ECC71" in map_view.btn_fog_island.styleSheet()
+    assert map_view.btn_fog_island.isChecked() is True
 
     # Test box button in MapView
     map_view.btn_fog_box.click()
     app.processEvents()
     assert win.inventory_manager.get_active_fog_mode() == "box"
     assert map_view.scene.fog_overlay_item.mode in ("box", "block")
-    assert "#F1C40F" in map_view.btn_fog_box.styleSheet()
+    assert map_view.btn_fog_box.isChecked() is True
 
     # Test reset button in MapView
     map_view.btn_fog_reset.click()
     app.processEvents()
     assert win.inventory_manager.get_active_fog_mode() == "reset"
     assert map_view.scene.fog_overlay_item.mode == "reset"
-    assert "#E74C3C" in map_view.btn_fog_reset.styleSheet()
+    assert map_view.btn_fog_reset.isChecked() is True
 
     # Test local view toggle button
     assert map_view.fog_visible is True
     assert map_view.scene.fog_overlay_item.overlay_visible is True
-    assert map_view.btn_fog_toggle.text() == "[ 👁️ Nebel anzeigen ]"
-    assert "#1E3A5F" in map_view.btn_fog_toggle.styleSheet()
+    assert map_view.btn_fog_toggle.isChecked() is True
 
     map_view.btn_fog_toggle.click()
     app.processEvents()
     assert map_view.fog_visible is False
     assert map_view.scene.fog_overlay_item.overlay_visible is False
-    assert map_view.btn_fog_toggle.text() == "[ 👁️ Nebel anzeigen ]"
-    assert "#1D232F" in map_view.btn_fog_toggle.styleSheet()
+    assert map_view.btn_fog_toggle.isChecked() is False
     assert win.inventory_manager.get_active_fog_mode() == "reset"
 
     map_view.btn_fog_toggle.click()
     app.processEvents()
     assert map_view.fog_visible is True
     assert map_view.scene.fog_overlay_item.overlay_visible is True
-    assert map_view.btn_fog_toggle.text() == "[ 👁️ Nebel anzeigen ]"
-    assert "#1E3A5F" in map_view.btn_fog_toggle.styleSheet()
+    assert map_view.btn_fog_toggle.isChecked() is True
 
     # Verify that PERFECT_ISLAND_WORLD_MAP decompresses to exactly 512 bytes
     island_decomp = zlib.decompress(base64.b64decode(PERFECT_ISLAND_WORLD_MAP))

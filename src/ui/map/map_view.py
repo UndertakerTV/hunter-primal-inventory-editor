@@ -1,15 +1,13 @@
 """
 Interactive Map View for theHunter: Primal Savegame Editor.
-Displays the high-resolution world map, 25 camps with official icons,
-smooth zoom/pan, hover tooltips, and click-to-set spawn point.
+Unified non-overlapping toolbar, 4K world map, live dino & chest radar,
+click-to-inspect chest loot with real item icons, and right-click camp/dino menus.
 """
 import json
-import math
 import os
-from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QPoint, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QPainter, QWheelEvent
 from PyQt6.QtWidgets import (
     QCheckBox,
@@ -28,25 +26,88 @@ from ...config import CAMPS_DB_PATH, MAP_IMAGE_PATH
 from ...core.dino_esp import (
     DinoEspReader,
     SPECIES_META,
-    SPECIES_SPECIAL_VARIATIONS,
     set_dino_variation,
 )
 from ...core.world_live import sample_terrain_height, teleport_player_to_coords
 from ..dino_skin_picker import DinoSkinPickerDialog, find_skin_spec
-from .camp_marker_item import CATEGORY_COLORS
-from .map_controls_hud import (
-    MapControlsPanel,
-    SPAWN_BTN_DEFAULT_STYLE,
-    SPAWN_BTN_SUCCESS_STYLE,
-    SelectedCampCardPanel,
-)
+from .chest_loot_popup import ChestLootPopup
 from .map_scene import MapScene
+
+_UNIFIED_BAR_STYLE = """
+QFrame#mapToolbar {
+    background-color: #151922;
+    border-bottom: 1px solid #242C38;
+}
+QFrame#mapFilterDrawer {
+    background-color: #12161F;
+    border-bottom: 1px solid #242C38;
+}
+QPushButton#layerPill {
+    background-color: #1C222E;
+    color: #9CA3AF;
+    border: 1px solid #2D3648;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QPushButton#layerPill:hover {
+    color: #E5E7EB;
+    border-color: #475569;
+}
+QPushButton#layerPill:checked {
+    background-color: #16302A;
+    color: #34D399;
+    border: 1px solid #10B981;
+}
+QPushButton#specialPill {
+    background-color: #1C222E;
+    color: #9CA3AF;
+    border: 1px solid #2D3648;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QPushButton#specialPill:hover {
+    color: #FDE68A;
+    border-color: #855A18;
+}
+QPushButton#specialPill:checked {
+    background-color: #2E2414;
+    color: #FBBF24;
+    border: 1px solid #F59E0B;
+}
+QPushButton#viewBtn {
+    background-color: #1C222E;
+    color: #CBD5E1;
+    border: 1px solid #2D3648;
+    border-radius: 5px;
+    padding: 4px 9px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QPushButton#viewBtn:hover {
+    background-color: #263042;
+    color: #FFFFFF;
+    border-color: #4B5B78;
+}
+QPushButton#viewBtn:checked {
+    background-color: #1D314A;
+    color: #7DD3FC;
+    border: 1px solid #38BDF8;
+}
+QCheckBox {
+    color: #CBD5E1;
+    font-size: 11px;
+    font-weight: 600;
+    spacing: 5px;
+}
+"""
 
 
 class MapView(QWidget):
-    """
-    Main interactive Map widget with zooming, panning, HUD, and camp controls.
-    """
+    """Main interactive 4K Map widget with unified toolbar, live radar, and right-click menus."""
 
     camp_selected = pyqtSignal(dict)
     spawn_committed = pyqtSignal(dict)
@@ -72,18 +133,15 @@ class MapView(QWidget):
         self._show_player: bool = True
         self._live_species_filters: set[str] = set(SPECIES_META.keys())
         self._live_icon_size: int = 32
+        self._active_chest_popup: Optional[ChestLootPopup] = None
 
         self._init_ui()
         self._load_camps_data()
         self._load_map_graphics()
 
-        self._pulse_timer = QTimer(self)
-        self._pulse_timer.timeout.connect(self._on_pulse_tick)
-        self._pulse_timer.start(30)
-
-        self._spawn_btn_timer = QTimer(self)
-        self._spawn_btn_timer.setSingleShot(True)
-        self._spawn_btn_timer.timeout.connect(self._reset_spawn_button)
+        self._toast_timer = QTimer(self)
+        self._toast_timer.setSingleShot(True)
+        self._toast_timer.timeout.connect(self._hide_toast)
 
         self._live_map_timer = QTimer(self)
         self._live_map_timer.setInterval(500)
@@ -92,38 +150,223 @@ class MapView(QWidget):
             self._live_map_timer.start()
 
     def _init_ui(self):
+        self.setStyleSheet(_UNIFIED_BAR_STYLE)
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        # 1. Header
-        header = QFrame()
-        header.setFixedHeight(44)
-        header.setStyleSheet("QFrame { background-color: #151922; border-bottom: 1px solid #242C38; }")
-        h_layout = QHBoxLayout(header)
-        h_layout.setContentsMargins(16, 0, 16, 0)
+        # 1. Unified non-overlapping Top Toolbar (Live status + all 5 Layer Pills + Filter + View Controls)
+        toolbar = QFrame()
+        toolbar.setObjectName("mapToolbar")
+        tb_lay = QHBoxLayout(toolbar)
+        tb_lay.setContentsMargins(12, 7, 12, 7)
+        tb_lay.setSpacing(6)
 
-        title_lbl = QLabel("🗺  INSEL-WELTKARTE & SPAWNPUNKTE")
-        title_lbl.setStyleSheet("font-size: 13px; font-weight: bold; color: #E0E6ED; letter-spacing: 1px;")
-        h_layout.addWidget(title_lbl)
-        h_layout.addStretch()
+        self._live_status_lbl = QLabel("○ Live-Radar")
+        self._live_status_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: 700; margin-right: 4px;")
+        tb_lay.addWidget(self._live_status_lbl)
 
-        legend_layout = QHBoxLayout()
-        legend_layout.setSpacing(12)
-        for cat_name, col in [("Krone", "#E5A93C"), ("Forschung", "#3CB5E5"), ("Militär", "#E5453C"),
-                              ("Pionier", "#4CAF50"), ("Behelfsmäßig", "#FF9800"), ("Tribal", "#B388FF")]:
-            dot_lbl = QLabel(f"<span style='color: {col};'>●</span> <span style='color: #8F9CAE; font-size: 11px;'>{cat_name}</span>")
-            legend_layout.addWidget(dot_lbl)
-        h_layout.addLayout(legend_layout)
-        main_layout.addWidget(header)
+        # All 5 layer toggles unified in one consistent pill row
+        self._btn_live_dinos = QPushButton("🦖 Dinos")
+        self._btn_live_dinos.setObjectName("layerPill")
+        self._btn_live_dinos.setCheckable(True)
+        self._btn_live_dinos.setChecked(self._show_live_dinos)
+        self._btn_live_dinos.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn_live_dinos.setToolTip("Blendet alle Live-Dinos auf der Karte ein oder aus.")
+        self._btn_live_dinos.toggled.connect(self._on_live_filter_changed)
+        tb_lay.addWidget(self._btn_live_dinos)
 
-        # 2. View & Scene
-        view_container = QWidget()
-        v_container_layout = QVBoxLayout(view_container)
-        v_container_layout.setContentsMargins(0, 0, 0, 0)
+        self._btn_live_special = QPushButton("★ Spezial")
+        self._btn_live_special.setObjectName("specialPill")
+        self._btn_live_special.setCheckable(True)
+        self._btn_live_special.setChecked(self._show_live_special_only)
+        self._btn_live_special.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn_live_special.setToolTip("Filtert die Live-Karte auf seltene Spezial-Dinos.")
+        self._btn_live_special.toggled.connect(self._on_live_filter_changed)
+        tb_lay.addWidget(self._btn_live_special)
 
+        self._btn_live_chests = QPushButton("📦 Kisten")
+        self._btn_live_chests.setObjectName("layerPill")
+        self._btn_live_chests.setCheckable(True)
+        self._btn_live_chests.setChecked(self._show_live_chests)
+        self._btn_live_chests.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn_live_chests.setToolTip("Blendet alle gespawnten Kisten ein oder aus (Linksklick zeigt Inhalt).")
+        self._btn_live_chests.toggled.connect(self._on_live_filter_changed)
+        tb_lay.addWidget(self._btn_live_chests)
+
+        self._btn_show_camps = QPushButton("🏕 Lager")
+        self._btn_show_camps.setObjectName("layerPill")
+        self._btn_show_camps.setCheckable(True)
+        self._btn_show_camps.setChecked(self._show_camps)
+        self._btn_show_camps.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn_show_camps.setToolTip("Blendet die 25 Lager ein oder aus (Rechtsklick: Teleport / Spawnpunkt).")
+        self._btn_show_camps.toggled.connect(self._on_live_filter_changed)
+        tb_lay.addWidget(self._btn_show_camps)
+
+        self._btn_show_player = QPushButton("🧭 Spieler")
+        self._btn_show_player.setObjectName("layerPill")
+        self._btn_show_player.setCheckable(True)
+        self._btn_show_player.setChecked(self._show_player)
+        self._btn_show_player.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn_show_player.setToolTip("Blendet deine Spielerposition & Blickrichtung ein oder aus.")
+        self._btn_show_player.toggled.connect(self._on_live_filter_changed)
+        tb_lay.addWidget(self._btn_show_player)
+
+        self._btn_filter_drawer = QPushButton("▸ Filter")
+        self._btn_filter_drawer.setObjectName("viewBtn")
+        self._btn_filter_drawer.setCheckable(True)
+        self._btn_filter_drawer.setChecked(False)
+        self._btn_filter_drawer.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn_filter_drawer.setToolTip("Dino-Arten, Icon-Größe & Nebel-Optionen ein-/ausblenden.")
+        self._btn_filter_drawer.toggled.connect(self._on_filter_drawer_toggled)
+        tb_lay.addWidget(self._btn_filter_drawer)
+
+        tb_lay.addStretch(1)
+
+        # Compact View & Fog Controls on the right side of the exact same unified bar
+        btn_island = QPushButton("Insel")
+        btn_island.setObjectName("viewBtn")
+        btn_island.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_island.setToolTip("Ansicht auf die Insel zentrieren")
+        btn_island.clicked.connect(self.fit_island_in_view)
+        tb_lay.addWidget(btn_island)
+
+        btn_world = QPushButton("Weltkarte")
+        btn_world.setObjectName("viewBtn")
+        btn_world.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_world.setToolTip("Gesamte 4K-Weltkarte anzeigen")
+        btn_world.clicked.connect(self.fit_map_in_view)
+        tb_lay.addWidget(btn_world)
+
+        btn_100 = QPushButton("1:1")
+        btn_100.setObjectName("viewBtn")
+        btn_100.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_100.setToolTip("Original-Zoom (100 %)")
+        btn_100.clicked.connect(self.reset_zoom)
+        tb_lay.addWidget(btn_100)
+
+        btn_zi = QPushButton("+")
+        btn_zi.setObjectName("viewBtn")
+        btn_zi.setFixedWidth(28)
+        btn_zi.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_zi.clicked.connect(lambda: self._zoom(1.25))
+        tb_lay.addWidget(btn_zi)
+
+        btn_zo = QPushButton("−")
+        btn_zo.setObjectName("viewBtn")
+        btn_zo.setFixedWidth(28)
+        btn_zo.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_zo.clicked.connect(lambda: self._zoom(0.8))
+        tb_lay.addWidget(btn_zo)
+
+        self.btn_fog_toggle = QPushButton("👁 Nebel")
+        self.btn_fog_toggle.setObjectName("viewBtn")
+        self.btn_fog_toggle.setCheckable(True)
+        self.btn_fog_toggle.setChecked(self.fog_visible)
+        self.btn_fog_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_fog_toggle.setToolTip("Nebel-Vorschau auf der Karte ein-/ausblenden")
+        self.btn_fog_toggle.clicked.connect(self.toggle_fog_visibility)
+        tb_lay.addWidget(self.btn_fog_toggle)
+
+        main_layout.addWidget(toolbar)
+
+        # 2. Collapsible Filter & Fog Drawer (docked cleanly underneath toolbar, NEVER overlaps the map)
+        self._filter_drawer = QFrame()
+        self._filter_drawer.setObjectName("mapFilterDrawer")
+        self._filter_drawer.setVisible(False)
+        dr_lay = QHBoxLayout(self._filter_drawer)
+        dr_lay.setContentsMargins(14, 6, 14, 6)
+        dr_lay.setSpacing(10)
+
+        sp_lbl = QLabel("Arten:")
+        sp_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: 700;")
+        dr_lay.addWidget(sp_lbl)
+
+        self._live_species_checks: dict[str, QCheckBox] = {}
+        for sp_key, meta in SPECIES_META.items():
+            disp, col_hex = meta[0], meta[1]
+            chk = QCheckBox(disp)
+            chk.setChecked(True)
+            chk.setStyleSheet(f"color: {col_hex}; font-size: 11px; font-weight: 600;")
+            chk.toggled.connect(self._on_live_filter_changed)
+            self._live_species_checks[sp_key] = chk
+            dr_lay.addWidget(chk)
+
+        btn_sp_all = QPushButton("Alle")
+        btn_sp_all.setObjectName("viewBtn")
+        btn_sp_all.setStyleSheet("padding: 2px 7px; font-size: 10px;")
+        btn_sp_all.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_sp_all.clicked.connect(lambda: self._set_all_live_species(True))
+        dr_lay.addWidget(btn_sp_all)
+
+        btn_sp_none = QPushButton("Keine")
+        btn_sp_none.setObjectName("viewBtn")
+        btn_sp_none.setStyleSheet("padding: 2px 7px; font-size: 10px;")
+        btn_sp_none.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_sp_none.clicked.connect(lambda: self._set_all_live_species(False))
+        dr_lay.addWidget(btn_sp_none)
+
+        sep1 = QFrame()
+        sep1.setFixedWidth(1)
+        sep1.setFixedHeight(18)
+        sep1.setStyleSheet("background-color: #2B3442;")
+        dr_lay.addWidget(sep1)
+
+        sz_lbl = QLabel("Icons:")
+        sz_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: 700;")
+        dr_lay.addWidget(sz_lbl)
+
+        self._live_size_slider = QSlider(Qt.Orientation.Horizontal)
+        self._live_size_slider.setRange(16, 60)
+        self._live_size_slider.setValue(self._live_icon_size)
+        self._live_size_slider.setFixedWidth(110)
+        self._live_size_slider.valueChanged.connect(self._on_live_size_changed)
+        dr_lay.addWidget(self._live_size_slider)
+
+        self._live_size_val_lbl = QLabel(f"{self._live_icon_size} px")
+        self._live_size_val_lbl.setStyleSheet("color: #E5E7EB; font-size: 11px; font-weight: 600; min-width: 34px;")
+        dr_lay.addWidget(self._live_size_val_lbl)
+
+        sep2 = QFrame()
+        sep2.setFixedWidth(1)
+        sep2.setFixedHeight(18)
+        sep2.setStyleSheet("background-color: #2B3442;")
+        dr_lay.addWidget(sep2)
+
+        fog_lbl = QLabel("Savegame-Nebel:")
+        fog_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: 700;")
+        dr_lay.addWidget(fog_lbl)
+
+        self.btn_fog_island = QPushButton("Insel")
+        self.btn_fog_island.setObjectName("viewBtn")
+        self.btn_fog_island.setCheckable(True)
+        self.btn_fog_island.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_fog_island.clicked.connect(self._on_fog_island_clicked)
+        dr_lay.addWidget(self.btn_fog_island)
+
+        self.btn_fog_box = QPushButton("Block 64×64")
+        self.btn_fog_box.setObjectName("viewBtn")
+        self.btn_fog_box.setCheckable(True)
+        self.btn_fog_box.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_fog_box.clicked.connect(self._on_fog_box_clicked)
+        dr_lay.addWidget(self.btn_fog_box)
+
+        self.btn_fog_reset = QPushButton("Reset")
+        self.btn_fog_reset.setObjectName("viewBtn")
+        self.btn_fog_reset.setCheckable(True)
+        self.btn_fog_reset.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_fog_reset.clicked.connect(self._on_fog_reset_clicked)
+        dr_lay.addWidget(self.btn_fog_reset)
+        self.btn_fog_reveal = self.btn_fog_island  # Backwards-compat alias
+
+        dr_lay.addStretch(1)
+        main_layout.addWidget(self._filter_drawer)
+
+        # 3. Full-bleed 4K Map GraphicsView (no bottom bar!)
         self.scene = MapScene(self)
         self.scene.camp_clicked.connect(self._on_marker_clicked)
+        self.scene.camp_context_menu.connect(self._on_camp_context_menu)
+        self.scene.chest_clicked.connect(self._on_chest_clicked)
         self.scene.live_teleport_requested.connect(self._on_live_teleport_requested)
         self.scene.live_dino_context_menu.connect(self._on_live_dino_context_menu)
 
@@ -140,165 +383,40 @@ class MapView(QWidget):
         orig_resize = self.graphics_view.resizeEvent
         def _on_gv_resize(event):
             orig_resize(event)
-            self._update_controls_position()
+            self._position_toast()
         self.graphics_view.resizeEvent = _on_gv_resize
 
-        v_container_layout.addWidget(self.graphics_view)
-        main_layout.addWidget(view_container, stretch=1)
+        main_layout.addWidget(self.graphics_view, stretch=1)
 
-        # 3. HUD Controls Panel
-        self.controls_panel = MapControlsPanel(self.graphics_view)
-        self.controls_panel.btn_zoom_in.clicked.connect(lambda: self._zoom(1.25))
-        self.controls_panel.btn_zoom_out.clicked.connect(lambda: self._zoom(0.8))
-        self.controls_panel.btn_fit_island.clicked.connect(self.fit_island_in_view)
-        self.controls_panel.btn_fit_map.clicked.connect(self.fit_map_in_view)
-        self.controls_panel.btn_100.clicked.connect(self.reset_zoom)
-        self.controls_panel.btn_fog_toggle.clicked.connect(self.toggle_fog_visibility)
-        self.controls_panel.btn_fog_island.clicked.connect(self._on_fog_island_clicked)
-        self.controls_panel.btn_fog_box.clicked.connect(self._on_fog_box_clicked)
-        self.controls_panel.btn_fog_reset.clicked.connect(self._on_fog_reset_clicked)
-
-        # Aliases for direct attribute access
-        self.btn_fog_toggle = self.controls_panel.btn_fog_toggle
-        self.btn_fog_island = self.controls_panel.btn_fog_island
-        self.btn_fog_box = self.controls_panel.btn_fog_box
-        self.btn_fog_reset = self.controls_panel.btn_fog_reset
-        self.btn_fog_reveal = self.controls_panel.btn_fog_reveal
-
-        self.controls_panel.update_fog_buttons_style("island", self.fog_visible)
-        self.controls_panel.adjustSize()
-        self.controls_panel.move(20, 20)
-
-        # 3b. Floating Live-Radar & Layer Filter HUD (top-left, collapsible)
-        self._live_hud = QFrame(self.graphics_view)
-        self._live_hud.setStyleSheet(
-            "QFrame { background-color: rgba(21, 25, 34, 0.92); border: 1px solid #2B3545; border-radius: 8px; }"
-            "QPushButton { background-color: #1D232F; color: #9CA3AF; border: 1px solid #313D50; "
-            "border-radius: 4px; font-size: 11px; font-weight: bold; padding: 4px 8px; }"
-            "QPushButton:checked { background-color: #16302A; color: #34D399; border: 1px solid #10B981; }"
-            "QPushButton:hover { border-color: #5DADE2; }"
-            "QCheckBox { color: #CBD5E1; font-size: 11px; font-weight: 600; spacing: 5px; }"
+        # 4. Floating Toast Banner for visual spawn/teleport confirmation
+        self._toast_lbl = QLabel(self.graphics_view)
+        self._toast_lbl.setVisible(False)
+        self._toast_lbl.setStyleSheet(
+            "QLabel { background-color: rgba(15, 41, 34, 240); color: #34D399; "
+            "border: 1px solid #10B981; border-radius: 8px; padding: 8px 16px; "
+            "font-size: 12px; font-weight: 700; }"
         )
-        hud_root = QVBoxLayout(self._live_hud)
-        hud_root.setContentsMargins(8, 6, 8, 6)
-        hud_root.setSpacing(6)
 
-        top_bar = QHBoxLayout()
-        top_bar.setSpacing(6)
+        self._sync_fog_buttons()
 
-        self._live_status_lbl = QLabel("○ Live-Radar")
-        self._live_status_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: bold; border: none;")
-        top_bar.addWidget(self._live_status_lbl)
+    def _show_toast(self, text: str, duration_ms: int = 2600) -> None:
+        self._toast_lbl.setText(text)
+        self._toast_lbl.adjustSize()
+        self._position_toast()
+        self._toast_lbl.setVisible(True)
+        self._toast_lbl.raise_()
+        self._toast_timer.start(duration_ms)
 
-        self._btn_live_dinos = QPushButton("🦖 Dinos")
-        self._btn_live_dinos.setCheckable(True)
-        self._btn_live_dinos.setChecked(self._show_live_dinos)
-        self._btn_live_dinos.setToolTip("Blendet alle Live-Dinos auf der Karte ein oder aus.")
-        self._btn_live_dinos.toggled.connect(self._on_live_filter_changed)
-        top_bar.addWidget(self._btn_live_dinos)
+    def _hide_toast(self) -> None:
+        self._toast_lbl.setVisible(False)
 
-        self._btn_live_special = QPushButton("★ Spezial")
-        self._btn_live_special.setCheckable(True)
-        self._btn_live_special.setChecked(self._show_live_special_only)
-        self._btn_live_special.setToolTip("Filtert die Live-Karte auf seltene Spezial-Dinos.")
-        self._btn_live_special.toggled.connect(self._on_live_filter_changed)
-        top_bar.addWidget(self._btn_live_special)
-
-        self._btn_live_chests = QPushButton("📦 Kisten")
-        self._btn_live_chests.setCheckable(True)
-        self._btn_live_chests.setChecked(self._show_live_chests)
-        self._btn_live_chests.setToolTip("Blendet alle gespawnten Kisten ein oder aus.")
-        self._btn_live_chests.toggled.connect(self._on_live_filter_changed)
-        top_bar.addWidget(self._btn_live_chests)
-
-        self._btn_live_expand = QPushButton("▾ Filter")
-        self._btn_live_expand.setCheckable(True)
-        self._btn_live_expand.setChecked(True)
-        self._btn_live_expand.setToolTip("Filter- & Größen-Optionen ein-/ausklappen.")
-        self._btn_live_expand.toggled.connect(self._on_live_panel_toggled)
-        top_bar.addWidget(self._btn_live_expand)
-        hud_root.addLayout(top_bar)
-
-        self._live_filter_panel = QWidget()
-        self._live_filter_panel.setStyleSheet("background: transparent; border: none;")
-        fp_lay = QVBoxLayout(self._live_filter_panel)
-        fp_lay.setContentsMargins(2, 2, 2, 2)
-        fp_lay.setSpacing(5)
-
-        # Row 1: Map layers (Camps & Player)
-        layer_row = QHBoxLayout()
-        layer_row.setSpacing(10)
-        self._chk_show_camps = QCheckBox("Lager (25)")
-        self._chk_show_camps.setChecked(self._show_camps)
-        self._chk_show_camps.toggled.connect(self._on_live_filter_changed)
-        layer_row.addWidget(self._chk_show_camps)
-
-        self._chk_show_player = QCheckBox("Spieler")
-        self._chk_show_player.setChecked(self._show_player)
-        self._chk_show_player.toggled.connect(self._on_live_filter_changed)
-        layer_row.addWidget(self._chk_show_player)
-
-        btn_sp_all = QPushButton("Alle Arten")
-        btn_sp_all.setStyleSheet("padding: 2px 6px; font-size: 10px;")
-        btn_sp_all.clicked.connect(lambda: self._set_all_live_species(True))
-        layer_row.addWidget(btn_sp_all)
-
-        btn_sp_none = QPushButton("Keine")
-        btn_sp_none.setStyleSheet("padding: 2px 6px; font-size: 10px;")
-        btn_sp_none.clicked.connect(lambda: self._set_all_live_species(False))
-        layer_row.addWidget(btn_sp_none)
-        layer_row.addStretch(1)
-        fp_lay.addLayout(layer_row)
-
-        # Row 2: Per-species checkboxes
-        sp_row = QHBoxLayout()
-        sp_row.setSpacing(8)
-        self._live_species_checks: dict[str, QCheckBox] = {}
-        for sp_key, meta in SPECIES_META.items():
-            disp, col_hex = meta[0], meta[1]
-            chk = QCheckBox(disp)
-            chk.setChecked(True)
-            chk.setStyleSheet(f"color: {col_hex}; font-size: 11px; font-weight: 600;")
-            chk.toggled.connect(self._on_live_filter_changed)
-            self._live_species_checks[sp_key] = chk
-            sp_row.addWidget(chk)
-        sp_row.addStretch(1)
-        fp_lay.addLayout(sp_row)
-
-        # Row 3: Icon size slider
-        size_row = QHBoxLayout()
-        size_row.setSpacing(8)
-        sz_lbl = QLabel("Icon-Größe:")
-        sz_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: 600;")
-        size_row.addWidget(sz_lbl)
-
-        self._live_size_slider = QSlider(Qt.Orientation.Horizontal)
-        self._live_size_slider.setRange(16, 60)
-        self._live_size_slider.setValue(self._live_icon_size)
-        self._live_size_slider.setFixedWidth(160)
-        self._live_size_slider.valueChanged.connect(self._on_live_size_changed)
-        size_row.addWidget(self._live_size_slider)
-
-        self._live_size_val_lbl = QLabel(f"{self._live_icon_size} px")
-        self._live_size_val_lbl.setStyleSheet("color: #E5E7EB; font-size: 11px; font-weight: 600; min-width: 36px;")
-        size_row.addWidget(self._live_size_val_lbl)
-        size_row.addStretch(1)
-        fp_lay.addLayout(size_row)
-
-        hud_root.addWidget(self._live_filter_panel)
-        self._live_hud.adjustSize()
-        self._live_hud.move(20, 20)
-
-        # 4. Bottom Selected Camp Card Panel
-        self.card_panel = SelectedCampCardPanel()
-        self.card_panel.btn_set_spawn.clicked.connect(self._on_set_spawn_clicked)
-
-        self.btn_set_spawn = self.card_panel.btn_set_spawn
-        self.card_icon_lbl = self.card_panel.card_icon_lbl
-        self.card_title_lbl = self.card_panel.card_title_lbl
-        self.card_subtitle_lbl = self.card_panel.card_subtitle_lbl
-
-        main_layout.addWidget(self.card_panel)
+    def _position_toast(self) -> None:
+        if hasattr(self, "_toast_lbl") and self._toast_lbl.isVisible():
+            w = self._toast_lbl.width()
+            h = self._toast_lbl.height()
+            gx = max(12, (self.graphics_view.width() - w) // 2)
+            gy = max(12, self.graphics_view.height() - h - 22)
+            self._toast_lbl.move(gx, gy)
 
     def _load_camps_data(self):
         if not CAMPS_DB_PATH.exists():
@@ -316,21 +434,10 @@ class MapView(QWidget):
         self.scene.populate_camps(self.camps)
         QTimer.singleShot(100, self.fit_island_in_view)
 
-    def _update_controls_position(self):
-        if hasattr(self, "controls_panel") and hasattr(self, "graphics_view"):
-            self.controls_panel.adjustSize()
-            x = max(20, self.graphics_view.width() - self.controls_panel.width() - 20)
-            self.controls_panel.move(x, 20)
-
     def showEvent(self, event):
         super().showEvent(event)
-        self._update_controls_position()
         self.fit_island_in_view()
         QTimer.singleShot(0, self.fit_island_in_view)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._update_controls_position()
 
     def _handle_wheel_zoom(self, event: QWheelEvent):
         angle = event.angleDelta().y()
@@ -363,66 +470,50 @@ class MapView(QWidget):
             self.graphics_view.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
             self._current_zoom = self.graphics_view.transform().m11()
 
-    def _on_pulse_tick(self):
-        if self.selected_camp:
-            marker = self.scene.camp_markers.get(self.selected_camp["id"])
-            if marker:
-                marker._pulse_phase += 0.15
-                if marker._pulse_phase > 2 * math.pi:
-                    marker._pulse_phase -= 2 * math.pi
-                marker.update()
-
     def _on_marker_clicked(self, camp: Dict[str, Any]):
         self.select_camp(camp["id"], emit_signal=True)
 
-    def _on_set_spawn_clicked(self):
-        if self.selected_camp:
-            self.spawn_committed.emit(self.selected_camp)
+    def _on_camp_context_menu(self, camp: Dict[str, Any], screen_pos) -> None:
+        menu = QMenu(self)
+        name = camp.get("name", "Lager")
+        hdr = menu.addAction(f"🏕 {name}")
+        hdr.setEnabled(False)
+        menu.addSeparator()
+
+        act_tp = menu.addAction(f"📍 Zu {name} teleportieren")
+        act_tp.triggered.connect(
+            lambda _=False, c=camp: self._on_live_teleport_requested(
+                float(c.get("ingame_x", 0.0)),
+                float(c.get("ingame_y", 0.0)),
+                c.get("name", "Lager"),
+            )
+        )
+
+        act_spawn = menu.addAction("⚑ Als Spawnpunkt im Savegame festlegen")
+        act_spawn.triggered.connect(lambda _=False, c=camp: self._commit_camp_spawn(c))
+
+        menu.exec(screen_pos)
+
+    def _commit_camp_spawn(self, camp: Dict[str, Any]) -> None:
+        self.select_camp(camp["id"], emit_signal=False)
+        self.spawn_committed.emit(camp)
 
     def show_spawn_confirmed(self):
-        self._spawn_btn_timer.stop()
-        self.btn_set_spawn.setStyleSheet(SPAWN_BTN_SUCCESS_STYLE)
-        self.btn_set_spawn.setText("✓  Spawnpunkt gespeichert!")
-        self._spawn_btn_timer.start(2000)
-
-    def _reset_spawn_button(self):
-        self.btn_set_spawn.setStyleSheet(SPAWN_BTN_DEFAULT_STYLE)
-        self.btn_set_spawn.setText("📍  Als Spawnpunkt festlegen")
+        name = self.selected_camp.get("name", "Lager") if self.selected_camp else "Lager"
+        self._show_toast(f"✓ Spawnpunkt auf „{name}“ gespeichert!")
 
     def select_camp(self, camp_id: str, emit_signal: bool = True, center_view: bool = False):
         camp = next((c for c in self.camps if c["id"] == camp_id), None)
         if not camp:
             return
-
         self.selected_camp = camp
         for cid, marker in self.scene.camp_markers.items():
             marker.is_selected = (cid == camp_id)
             marker.update()
-
-        cat = camp.get("category", "Lager")
-        cat_id = camp.get("category_id", "crown")
-        col = CATEGORY_COLORS.get(cat_id, "#E5A93C")
-        name = camp.get("name", "Unbekannt")
-        x, y, z = camp.get("ingame_x", 0), camp.get("ingame_y", 0), camp.get("ingame_z", 0)
-
-        self.card_title_lbl.setText(name)
-        self.card_subtitle_lbl.setText(
-            f"<b style='color: {col};'>{cat}</b> &nbsp;|&nbsp; "
-            f"X: <b>{x:+.0f}</b> &nbsp;|&nbsp; Y: <b>{y:+.0f}</b> &nbsp;|&nbsp; Höhe: <b>{z:.0f} m</b>"
-        )
-
-        marker = self.scene.camp_markers.get(camp_id)
-        if marker and not marker.icon_pixmap.isNull():
-            self.card_icon_lbl.setPixmap(
-                marker.icon_pixmap.scaled(32, 32, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-            )
-
-        self.btn_set_spawn.setEnabled(True)
-        self._reset_spawn_button()
-
-        if center_view and marker:
-            self.graphics_view.centerOn(marker)
-
+        if center_view:
+            marker = self.scene.camp_markers.get(camp_id)
+            if marker:
+                self.graphics_view.centerOn(marker)
         if emit_signal:
             self.camp_selected.emit(camp)
 
@@ -433,13 +524,12 @@ class MapView(QWidget):
             self.scene.player_marker.setPos(px, py)
             if yaw_deg is not None:
                 self.scene.player_marker.set_yaw(yaw_deg)
-            self.scene.player_marker.setVisible(True)
+            self.scene.player_marker.setVisible(self._show_player)
             self.scene.player_marker.update()
 
     def set_active_camp_by_coordinates(self, ingame_x: float, ingame_z: float):
         if not self.camps:
             return
-
         min_dist_sq = float("inf")
         closest = None
         for camp in self.camps:
@@ -449,10 +539,8 @@ class MapView(QWidget):
             if dist_sq < min_dist_sq:
                 min_dist_sq = dist_sq
                 closest = camp
-
         if closest:
             self.select_camp(closest["id"], emit_signal=False, center_view=False)
-
         self.set_player_marker_position(ingame_x, ingame_z)
 
     def clear_player_marker(self):
@@ -462,26 +550,29 @@ class MapView(QWidget):
             marker.is_selected = False
             marker.update()
         self.selected_camp = None
-        self.card_title_lbl.setText("Kein Lager ausgewählt")
-        self.card_subtitle_lbl.setText("Klicke auf ein Lager-Icon auf der Karte, um es als Spawnpunkt festzulegen.")
-        self.card_icon_lbl.clear()
-        self._reset_spawn_button()
-        self.btn_set_spawn.setEnabled(False)
+
+    def _sync_fog_buttons(self) -> None:
+        self.btn_fog_toggle.blockSignals(True)
+        self.btn_fog_toggle.setChecked(self.fog_visible)
+        self.btn_fog_toggle.blockSignals(False)
+        self.btn_fog_island.setChecked(self.current_fog_mode == "island")
+        self.btn_fog_box.setChecked(self.current_fog_mode == "box")
+        self.btn_fog_reset.setChecked(self.current_fog_mode == "reset")
 
     def set_fog_visibility(self, visible: bool):
         self.fog_visible = visible
-        if hasattr(self, "scene") and hasattr(self.scene, "fog_overlay_item") and self.scene.fog_overlay_item:
+        if hasattr(self, "scene") and self.scene.fog_overlay_item:
             self.scene.fog_overlay_item.set_overlay_visible(visible)
-        self.controls_panel.update_fog_toggle_style(self.fog_visible)
+        self._sync_fog_buttons()
 
     def toggle_fog_visibility(self):
         self.set_fog_visibility(not self.fog_visible)
 
     def set_fog_mode(self, mode: str):
         self.current_fog_mode = mode
-        if hasattr(self, "scene") and hasattr(self.scene, "fog_overlay_item") and self.scene.fog_overlay_item:
+        if hasattr(self, "scene") and self.scene.fog_overlay_item:
             self.scene.fog_overlay_item.set_mode(mode)
-        self.controls_panel.update_fog_buttons_style(mode, self.fog_visible)
+        self._sync_fog_buttons()
 
     def _on_fog_island_clicked(self):
         self.set_fog_mode("island")
@@ -492,13 +583,17 @@ class MapView(QWidget):
         self.set_fog_mode("box")
         self.fog_mode_selected.emit("box")
 
+    def _on_fog_reset_clicked(self):
+        self.set_fog_mode("reset")
+        self.fog_mode_selected.emit("reset")
+        self.reset_fog_requested.emit()
+
     def set_proc_provider(self, get_proc: Callable[[], Any]) -> None:
         self._get_proc = get_proc
 
-    def _on_live_panel_toggled(self, expanded: bool) -> None:
-        self._live_filter_panel.setVisible(expanded)
-        self._btn_live_expand.setText("▾ Filter" if expanded else "▸ Filter")
-        self._live_hud.adjustSize()
+    def _on_filter_drawer_toggled(self, expanded: bool) -> None:
+        self._filter_drawer.setVisible(expanded)
+        self._btn_filter_drawer.setText("▾ Filter" if expanded else "▸ Filter")
 
     def _set_all_live_species(self, checked: bool) -> None:
         for chk in self._live_species_checks.values():
@@ -516,8 +611,8 @@ class MapView(QWidget):
         self._show_live_dinos = self._btn_live_dinos.isChecked()
         self._show_live_special_only = self._btn_live_special.isChecked()
         self._show_live_chests = self._btn_live_chests.isChecked()
-        self._show_camps = self._chk_show_camps.isChecked()
-        self._show_player = self._chk_show_player.isChecked()
+        self._show_camps = self._btn_show_camps.isChecked()
+        self._show_player = self._btn_show_player.isChecked()
         self._live_species_filters = {
             k for k, chk in self._live_species_checks.items() if chk.isChecked()
         }
@@ -533,8 +628,7 @@ class MapView(QWidget):
         if proc is None or not proc.is_alive():
             self.scene.clear_live_entities()
             self._live_status_lbl.setText("○ Live-Radar")
-            self._live_status_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: bold; border: none;")
-            self._live_hud.adjustSize()
+            self._live_status_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: 700; margin-right: 4px;")
             return
 
         frame = self._live_reader.read_frame(
@@ -551,8 +645,6 @@ class MapView(QWidget):
         cx, _cy, cz = frame.camera_pos
         if abs(cx) > 1.0 or abs(cz) > 1.0:
             self.set_player_marker_position(cx, cz, yaw_deg=frame.camera_yaw_deg)
-            if self.scene.player_marker is not None:
-                self.scene.player_marker.setVisible(self._show_player)
 
         dinos = frame.dinos if self._show_live_dinos else []
         chests = frame.chests if self._show_live_chests else []
@@ -560,8 +652,26 @@ class MapView(QWidget):
         self.scene.update_live_chests(chests, icon_size=float(max(16, self._live_icon_size - 4)))
 
         self._live_status_lbl.setText(f"● Live ({len(dinos)} Dinos | {len(chests)} Kisten)")
-        self._live_status_lbl.setStyleSheet("color: #34D399; font-size: 11px; font-weight: bold; border: none;")
-        self._live_hud.adjustSize()
+        self._live_status_lbl.setStyleSheet("color: #34D399; font-size: 11px; font-weight: 700; margin-right: 4px;")
+
+    def _on_chest_clicked(self, chest, screen_pos) -> None:
+        if self._active_chest_popup is not None:
+            try:
+                self._active_chest_popup.close()
+            except RuntimeError:
+                pass
+            self._active_chest_popup = None
+
+        popup = ChestLootPopup(
+            chest=chest,
+            on_teleport=self._on_live_teleport_requested,
+            parent=self,
+        )
+        self._active_chest_popup = popup
+        popup.adjustSize()
+        pos = QPoint(int(screen_pos.x()) + 14, int(screen_pos.y()) - 20)
+        popup.move(pos)
+        popup.show()
 
     def _on_live_dino_context_menu(self, dino, screen_pos) -> None:
         menu = QMenu(self)
@@ -607,8 +717,10 @@ class MapView(QWidget):
         try:
             set_dino_variation(proc, dino.ptr, variation, gender=gender, species_key=dino.species_key)
             g_txt = "" if gender is None else (" ♂" if gender == 0 else " ♀")
-            label = f"Spezial-Variante {variation}{g_txt}" if variation != 1 else f"Normal (1){g_txt}"
+            skin = find_skin_spec(dino.species_key, variation, gender if gender is not None else dino.gender)
+            label = skin.title if skin else f"Var {variation}{g_txt}"
             self.status_message.emit(f"{dino.display_name} auf {label} gesetzt.", 4000)
+            self._show_toast(f"🎨 {dino.display_name} → {label}")
             self._poll_live_entities()
         except Exception as exc:
             self.status_message.emit(f"Variante konnte nicht gesetzt werden: {exc}", 4000)
@@ -626,10 +738,6 @@ class MapView(QWidget):
             self.status_message.emit(
                 f"Live-Karte Teleport -> {label} ({tx:.0f}, {ty:.0f}, {tz:.0f}).", 4000
             )
+            self._show_toast(f"📍 Teleportiert → {label}")
         except Exception as exc:
             self.status_message.emit(f"Karten-Teleport fehlgeschlagen: {exc}", 4000)
-
-    def _on_fog_reset_clicked(self):
-        self.set_fog_mode("reset")
-        self.fog_mode_selected.emit("reset")
-        self.reset_fog_requested.emit()

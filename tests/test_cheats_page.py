@@ -85,9 +85,6 @@ class FakeProcessHandle:
             (0x0028071E, "D8 5C 24 4C DF E0 F6 C4 05 0F 8A 75 01 00 00"),
             (0x002808F6, "D8 5C 24 58 DF E0 F6 C4 05 0F 8A D0 01 00 00"),
             (0x00280D12, "D8 5C 24 50 DF E0 F6 C4 05 0F 8A 44 02 00 00"),
-            (0x0003B763, "8B 86 B8 01 00 00 D9 86 38 01 00 00 D9 80 18 01 00 00 DE D9 DF E0 F6 C4 41 7A 17"),
-            (0x0003B330, "8B 88 D0 03 00 00 D1 E9 F6 C1 01 74 32"),
-            (0x0003A42A, "8B 8F B8 01 00 00 83 B9 80 01 00 00 02 75 10 D9 44 24 28 D8 87 38 01 00 00"),
         ]
         self.pattern_addrs: dict[str, int] = {}
         for off, pat in patterns:
@@ -140,7 +137,7 @@ class FakeProcessHandle:
 
 def test_all_10_aob_cheats_in_editor() -> None:
     proc = FakeProcessHandle()
-    assert len(CHEATS) == 14
+    assert len(CHEATS) == 12
 
     all_specs = []
     for spec in CHEATS:
@@ -171,7 +168,7 @@ def test_main_window_has_cheats_page(qapp) -> None:
     win = MainWindow()
     try:
         assert win.stack.count() == 5
-        assert len(win.cheats_view._cards) == 14
+        assert len(win.cheats_view._cards) == 12
         assert len(win.cheats_view._cards["passive_dinos"]._sub_toggles) == 4
 
         win._switch_page("cheats")

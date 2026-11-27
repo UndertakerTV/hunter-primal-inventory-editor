@@ -891,65 +891,6 @@ def _enable_stealth_vision(proc: ProcessHandle, _params: dict[str, float]) -> Ac
     return ActiveCheatState(patches=[(patch_addr, orig)])
 
 
-def _enable_rapid_fire(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
-    """Remove weapon fire-rate cooldown and bolt/pump cocking requirement."""
-    cd_base = proc.aob_scan_module(
-        TARGET_MODULE,
-        "8B 86 B8 01 00 00 D9 86 38 01 00 00 D9 80 18 01 00 00 DE D9 DF E0 F6 C4 41 7A 17",
-    )
-    cock_base = proc.aob_scan_module(
-        TARGET_MODULE,
-        "8B 88 D0 03 00 00 D1 E9 F6 C1 01 74 32",
-    )
-    cd_addr = cd_base + 25      # jp +0x17 (7A 17) -> nop nop (90 90)
-    cock_addr = cock_base + 11  # je +0x32 (74 32) -> jmp +0x32 (EB 32)
-
-    orig_cd = proc.read_bytes(cd_addr, 2)
-    orig_cock = proc.read_bytes(cock_addr, 2)
-
-    state = ActiveCheatState()
-    try:
-        proc.write_bytes(cd_addr, b"\x90\x90")
-        state.patches.append((cd_addr, orig_cd))
-        proc.write_bytes(cock_addr, b"\xEB\x32")
-        state.patches.append((cock_addr, orig_cock))
-        return state
-    except Exception:
-        _rollback(proc, state)
-        raise
-
-
-def _enable_instant_bow_draw(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
-    """Instantly reach full bow draw tension when drawing any bow."""
-    base = proc.aob_scan_module(
-        TARGET_MODULE,
-        "8B 8F B8 01 00 00 83 B9 80 01 00 00 02 75 10 D9 44 24 28 D8 87 38 01 00 00",
-    )
-    patch_addr = base + 19  # fadd dword ptr [edi+0x138] (6 bytes)
-    patch_len = 6
-    orig = proc.read_bytes(patch_addr, patch_len)
-    ret_addr = patch_addr + patch_len
-
-    cave = proc.alloc(0x1000)
-    const_addr = cave + 0x00
-    code_addr = cave + 0x10
-    state = ActiveCheatState(allocs=[cave])
-    try:
-        proc.write_float(const_addr, 10.0)
-        asm = f"""
-            fstp st(0)
-            fld dword ptr [0x{const_addr:X}]
-            jmp 0x{ret_addr:X}
-        """
-        proc.write_bytes(code_addr, assemble_x86(asm, code_addr))
-        proc.write_bytes(patch_addr, make_jmp_patch(patch_addr, code_addr, patch_len))
-        state.patches.append((patch_addr, orig))
-        return state
-    except Exception:
-        _rollback(proc, state)
-        raise
-
-
 # ---------------------------------------------------------------------------
 # Registry of all 12 cheats (grouped logically)
 # ---------------------------------------------------------------------------
@@ -1061,22 +1002,6 @@ CHEATS: list[CheatSpec] = [
         category="Waffen & Munition",
         default_hotkey="Ctrl+F9",
         enable_fn=_enable_no_sway,
-    ),
-    CheatSpec(
-        id="rapid_fire",
-        name="Rapid Fire",
-        description="Entfernt Schussverzögerung & Repetierzwang (schnelles Feuern mit allen Waffen).",
-        category="Waffen & Munition",
-        default_hotkey="-",
-        enable_fn=_enable_rapid_fire,
-    ),
-    CheatSpec(
-        id="instant_bow_draw",
-        name="Instant Bow Draw",
-        description="Spannt Bögen sofort auf maximale Zugkraft ohne Wartezeit.",
-        category="Waffen & Munition",
-        default_hotkey="-",
-        enable_fn=_enable_instant_bow_draw,
     ),
     # --- Kampf ---
     CheatSpec(

@@ -119,13 +119,10 @@ class LiveChestMarkerItem(QGraphicsItem):
         mx, my = world_to_map_coords(chest.x, chest.z)
         self.setPos(mx, my)
 
-        items_html = "<br>".join(f"• {it}" for it in chest.items[:10])
-        if len(chest.items) > 10:
-            items_html += f"<br><i>+{len(chest.items) - 10} weitere...</i>"
         self.setToolTip(
-            f"<b style='color:{CHEST_COLOR_HEX};'>📦 Ausrüstungs-Kiste ({len(chest.items)})</b><br>"
+            f"<b style='color:{CHEST_COLOR_HEX};'>📦 Ausrüstungs-Kiste ({len(chest.items)} Items)</b><br>"
             f"Entfernung: <b>{int(round(chest.distance))} m</b><br>"
-            f"{items_html}<br>"
+            f"<span style='color:#93C5FD;'>Linksklick: Inhalt mit Bildern anzeigen</span><br>"
             f"<span style='color:#34D399;'>Doppelklick: Hierhin teleportieren</span>"
         )
 

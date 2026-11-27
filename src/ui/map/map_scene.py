@@ -18,6 +18,8 @@ class MapScene(QGraphicsScene):
     """Graphics scene holding the stitched world map and interactive markers."""
 
     camp_clicked = pyqtSignal(dict)
+    camp_context_menu = pyqtSignal(dict, object)       # (camp_dict, QPoint global_pos)
+    chest_clicked = pyqtSignal(object, object)         # (ChestEntry, QPoint global_pos)
     live_teleport_requested = pyqtSignal(float, float, str)
     live_dino_context_menu = pyqtSignal(object, object)  # (DinoEntry, QPoint global_pos)
 
@@ -96,17 +98,26 @@ class MapScene(QGraphicsScene):
         self.update_live_chests([])
 
     def mousePressEvent(self, event):
-        item = self.itemAt(event.scenePos(), self.views()[0].transform() if self.views() else None)
-        if isinstance(item, CampMarkerItem):
-            self.camp_clicked.emit(item.camp)
-            event.accept()
-            return
+        if event.button() == event.button().LeftButton:
+            item = self.itemAt(event.scenePos(), self.views()[0].transform() if self.views() else None)
+            if isinstance(item, LiveChestMarkerItem):
+                self.chest_clicked.emit(item.chest, event.screenPos())
+                event.accept()
+                return
+            if isinstance(item, CampMarkerItem):
+                self.camp_clicked.emit(item.camp)
+                event.accept()
+                return
         super().mousePressEvent(event)
 
     def contextMenuEvent(self, event):
         item = self.itemAt(event.scenePos(), self.views()[0].transform() if self.views() else None)
         if isinstance(item, LiveDinoMarkerItem):
             self.live_dino_context_menu.emit(item.dino, event.screenPos())
+            event.accept()
+            return
+        if isinstance(item, CampMarkerItem):
+            self.camp_context_menu.emit(item.camp, event.screenPos())
             event.accept()
             return
         super().contextMenuEvent(event)

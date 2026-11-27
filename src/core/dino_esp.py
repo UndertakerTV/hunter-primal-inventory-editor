@@ -158,6 +158,7 @@ class ChestEntry:
     z: float
     distance: float
     items: tuple[str, ...] = ()
+    item_entries: tuple[tuple[int, str, int], ...] = ()  # (item_id, name, qty)
 
 
 @dataclass(frozen=True)
@@ -377,17 +378,21 @@ class DinoEspReader:
                     continue
 
                 items_list: list[str] = []
+                entries_list: list[tuple[int, str, int]] = []
                 i_count = len(items_raw) // SIZE_CHEST_ITEM
                 for ki in range(i_count):
                     it_off = ki * SIZE_CHEST_ITEM
                     name = _read_msvc8_string_from_buf(proc, items_raw, it_off + OFF_CHEST_ITEM_NAME_STR)
                     if not name:
                         continue
+                    item_id = struct.unpack_from("<I", items_raw, it_off + OFF_CHEST_ITEM_ID)[0]
                     qty = struct.unpack_from("<i", items_raw, it_off + OFF_CHEST_ITEM_QTY)[0]
                     if 0 < qty < 10000:
                         items_list.append(f"{name} x{qty}")
+                        entries_list.append((item_id, name, qty))
                     else:
                         items_list.append(name)
+                        entries_list.append((item_id, name, 1))
 
                 if not items_list:
                     continue
@@ -400,6 +405,7 @@ class DinoEspReader:
                         z=z,
                         distance=dist,
                         items=tuple(items_list),
+                        item_entries=tuple(entries_list),
                     )
                 )
 

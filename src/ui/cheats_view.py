@@ -716,9 +716,14 @@ class CheatsView(QWidget):
         esp_root.addLayout(esp_dist_row)
 
         esp_opts_row = QHBoxLayout()
-        esp_opts_row.setContentsMargins(56, 0, 0, 0)
-        esp_opts_row.setSpacing(14)
-        self._esp_outlines_chk = QCheckBox("Ingame-Outlines (Silhouetten)")
+        esp_opts_row.setContentsMargins(0, 2, 0, 0)
+        esp_opts_row.setSpacing(12)
+        opts_lbl = QLabel("Darstellung")
+        opts_lbl.setObjectName("paramLabel")
+        opts_lbl.setFixedWidth(96)
+        esp_opts_row.addWidget(opts_lbl)
+
+        self._esp_outlines_chk = QCheckBox("Ingame-Outlines")
         self._esp_outlines_chk.setChecked(self._esp_show_outlines)
         self._esp_outlines_chk.setStyleSheet("color: #34D399; font-size: 11px; font-weight: 600;")
         self._esp_outlines_chk.setToolTip(
@@ -732,31 +737,31 @@ class CheatsView(QWidget):
         self._esp_outline_thick_spin.setValue(self._esp_outline_thickness)
         self._esp_outline_thick_spin.setSuffix(" px")
         self._esp_outline_thick_spin.setEnabled(self._esp_show_outlines)
-        self._esp_outline_thick_spin.setFixedWidth(78)
+        self._esp_outline_thick_spin.setFixedWidth(72)
         self._esp_outline_thick_spin.setToolTip("Dicke der nativen Ingame-Outlines (1 = hauchdünn, 2–3 = scharf).")
         self._esp_outline_thick_spin.valueChanged.connect(lambda _: self._on_esp_options_changed())
         esp_opts_row.addWidget(self._esp_outline_thick_spin)
 
-        self._esp_boxes_chk = QCheckBox("3D-Boxen anzeigen")
+        self._esp_boxes_chk = QCheckBox("3D-Boxen")
         self._esp_boxes_chk.setChecked(self._esp_show_boxes)
         self._esp_boxes_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
         self._esp_boxes_chk.toggled.connect(lambda _: self._on_esp_options_changed())
         esp_opts_row.addWidget(self._esp_boxes_chk)
 
-        self._esp_labels_chk = QCheckBox("Nametags anzeigen")
+        self._esp_labels_chk = QCheckBox("Nametags")
         self._esp_labels_chk.setChecked(self._esp_show_labels)
         self._esp_labels_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
-        self._esp_labels_chk.setToolTip("Blendet Name und Distanz-Etiketten über Dinos ein oder aus.")
+        self._esp_labels_chk.setToolTip("Blendet Name, Geschlecht, HP und Distanz über Dinos ein oder aus.")
         self._esp_labels_chk.toggled.connect(lambda _: self._on_esp_options_changed())
         esp_opts_row.addWidget(self._esp_labels_chk)
 
-        self._esp_focus_chk = QCheckBox("Nur wenn Spiel im Fokus")
+        self._esp_focus_chk = QCheckBox("Nur im Fokus")
         self._esp_focus_chk.setChecked(self._esp_only_focused)
         self._esp_focus_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
         self._esp_focus_chk.toggled.connect(lambda _: self._on_esp_options_changed())
         esp_opts_row.addWidget(self._esp_focus_chk)
 
-        self._esp_hide_dead_chk = QCheckBox("Tote Dinos ausblenden")
+        self._esp_hide_dead_chk = QCheckBox("Tote ausblenden")
         self._esp_hide_dead_chk.setChecked(self._esp_hide_dead)
         self._esp_hide_dead_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
         self._esp_hide_dead_chk.toggled.connect(lambda _: self._on_esp_options_changed())
@@ -766,8 +771,13 @@ class CheatsView(QWidget):
         esp_root.addLayout(esp_opts_row)
 
         esp_chests_row = QHBoxLayout()
-        esp_chests_row.setContentsMargins(56, 0, 0, 0)
-        esp_chests_row.setSpacing(14)
+        esp_chests_row.setContentsMargins(0, 0, 0, 0)
+        esp_chests_row.setSpacing(12)
+        chests_lbl = QLabel("Kisten (3D)")
+        chests_lbl.setObjectName("paramLabel")
+        chests_lbl.setFixedWidth(96)
+        esp_chests_row.addWidget(chests_lbl)
+
         self._esp_chests_chk = QCheckBox("Kisten anzeigen")
         self._esp_chests_chk.setChecked(self._esp_show_chests)
         self._esp_chests_chk.setStyleSheet("color: #22D3EE; font-size: 11px; font-weight: 600;")
@@ -791,11 +801,11 @@ class CheatsView(QWidget):
         esp_root.addLayout(esp_chests_row)
 
         esp_filter_row = QHBoxLayout()
-        esp_filter_row.setContentsMargins(56, 0, 0, 0)
+        esp_filter_row.setContentsMargins(0, 0, 0, 0)
         esp_filter_row.setSpacing(10)
-        filter_lbl = QLabel("Dino-Arten:")
+        filter_lbl = QLabel("Dino-Arten")
         filter_lbl.setObjectName("paramLabel")
-        filter_lbl.setFixedWidth(72)
+        filter_lbl.setFixedWidth(96)
         esp_filter_row.addWidget(filter_lbl)
 
         self._esp_species_checks: dict[str, QCheckBox] = {}
@@ -841,10 +851,20 @@ class CheatsView(QWidget):
         esp_filter_row.addStretch(1)
         esp_root.addLayout(esp_filter_row)
 
+        esp_sep = QFrame()
+        esp_sep.setFixedHeight(1)
+        esp_sep.setStyleSheet("background-color: #252A33; border: none;")
+        esp_root.addWidget(esp_sep)
+
         esp_tp_row = QHBoxLayout()
-        esp_tp_row.setContentsMargins(56, 2, 0, 0)
+        esp_tp_row.setContentsMargins(0, 2, 0, 0)
         esp_tp_row.setSpacing(8)
-        self._esp_tp_btn = QPushButton("Ausgewählte Dinos zu mir teleportieren")
+        act_lbl = QLabel("Aktionen")
+        act_lbl.setObjectName("paramLabel")
+        act_lbl.setFixedWidth(96)
+        esp_tp_row.addWidget(act_lbl)
+
+        self._esp_tp_btn = QPushButton("Dinos zu mir teleportieren")
         self._esp_tp_btn.setObjectName("cheatsActionBtn")
         self._esp_tp_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._esp_tp_btn.setToolTip(
@@ -874,7 +894,7 @@ class CheatsView(QWidget):
         self._esp_skin_picker_btn.clicked.connect(self._on_open_skin_picker)
         esp_tp_row.addWidget(self._esp_skin_picker_btn)
 
-        self._esp_make_special_btn = QPushButton("★ Ausgewählte zu Spezial machen")
+        self._esp_make_special_btn = QPushButton("★ Alle zu Spezial machen")
         self._esp_make_special_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._esp_make_special_btn.setToolTip(
             "Wandelt alle ausgewählten normalen (lebenden) Dinos in seltene Spezial-Varianten (0/2) um. "
@@ -887,28 +907,6 @@ class CheatsView(QWidget):
         )
         self._esp_make_special_btn.clicked.connect(self._on_convert_selected_dinos_to_special)
         esp_tp_row.addWidget(self._esp_make_special_btn)
-
-        combo_style = (
-            "QComboBox { background-color: #1F242C; color: #E5E7EB; border: 1px solid #353E4E; "
-            "border-radius: 5px; padding: 4px 8px; font-size: 11px; }"
-            "QComboBox QAbstractItemView { background-color: #181C22; color: #E5E7EB; selection-background-color: #28303D; }"
-        )
-        self._esp_var_combo = QComboBox()
-        self._esp_var_combo.setStyleSheet(combo_style)
-        self._esp_var_combo.addItem("Var: Auto (0/2)", None)
-        self._esp_var_combo.addItem("Var: 0 (Spezial)", 0)
-        self._esp_var_combo.addItem("Var: 2 (Spezial)", 2)
-        self._esp_var_combo.addItem("Var: 1 (Normal)", 1)
-        self._esp_var_combo.setToolTip("Ziel-Variante für die Umwandlung (+0x141C).")
-        esp_tp_row.addWidget(self._esp_var_combo)
-
-        self._esp_gender_combo = QComboBox()
-        self._esp_gender_combo.setStyleSheet(combo_style)
-        self._esp_gender_combo.addItem("♂/♀: Behalten", None)
-        self._esp_gender_combo.addItem("♂ Männlich", 0)
-        self._esp_gender_combo.addItem("♀ Weiblich", 1)
-        self._esp_gender_combo.setToolTip("Ziel-Geschlecht für die Umwandlung (+0x1234, bestimmt das Skin-Modell mit).")
-        esp_tp_row.addWidget(self._esp_gender_combo)
 
         esp_tp_row.addStretch(1)
         esp_root.addLayout(esp_tp_row)
@@ -1370,8 +1368,6 @@ class CheatsView(QWidget):
         default_sp = next(iter(self._esp_species_filters), None) if len(self._esp_species_filters) == 1 else None
         dlg = DinoSkinPickerDialog(
             species_key=default_sp,
-            current_variation=self._esp_var_combo.currentData(),
-            current_gender=self._esp_gender_combo.currentData(),
             lock_species=False,
             title="Dinosaurier-Skin mit 3D-Vorschau wählen",
             parent=self,
@@ -1379,12 +1375,7 @@ class CheatsView(QWidget):
         if dlg.exec() != DinoSkinPickerDialog.DialogCode.Accepted or dlg.selected_skin is None:
             return
         skin = dlg.selected_skin
-        var_idx = self._esp_var_combo.findData(skin.variation)
-        if var_idx >= 0:
-            self._esp_var_combo.setCurrentIndex(var_idx)
-        gen_idx = self._esp_gender_combo.findData(skin.gender)
-        if gen_idx >= 0:
-            self._esp_gender_combo.setCurrentIndex(gen_idx)
+        g_sym = "♂" if skin.gender == 0 else "♀"
 
         if self._proc is not None and self._proc.is_alive():
             try:
@@ -1396,23 +1387,20 @@ class CheatsView(QWidget):
                     target_gender=skin.gender,
                 )
                 self._sound.play_enable()
-                g_sym = "♂" if skin.gender == 0 else "♀"
                 if count > 0:
                     self._set_status(
                         f"🎨 {count}× {skin.species_name} auf '{skin.title}' (Var {skin.variation} · {g_sym}) gesetzt."
                     )
                 else:
                     self._set_status(
-                        f"Skin '{skin.species_name} — {skin.title}' (Var {skin.variation} · {g_sym}) vorausgewählt (keine {skin.species_name} im Bereich)."
+                        f"Keine {skin.species_name} im Bereich gefunden (Skin '{skin.title}' gewählt)."
                     )
             except Exception as exc:
                 self._sound.play_error()
                 self._set_status(f"Skin-Umwandlung fehlgeschlagen: {exc}", is_error=True)
         else:
-            g_sym = "♂" if skin.gender == 0 else "♀"
-            self._set_status(
-                f"Skin '{skin.species_name} — {skin.title}' (Var {skin.variation} · {g_sym}) ausgewählt."
-            )
+            self._sound.play_error()
+            self._set_status("Spiel nicht verbunden (thehunterprimal.exe).", is_error=True)
 
     def _on_convert_selected_dinos_to_special(self) -> None:
         if self._proc is None or not self._proc.is_alive():
@@ -1424,21 +1412,15 @@ class CheatsView(QWidget):
             self._set_status("Keine Dino-Art ausgewählt.", is_error=True)
             return
         try:
-            target_var = self._esp_var_combo.currentData()
-            target_gender = self._esp_gender_combo.currentData()
             count = convert_dinos_to_special(
                 self._proc,
                 species_filters=self._esp_species_filters,
                 max_distance=self._esp_max_distance,
-                target_variation=target_var,
-                target_gender=target_gender,
             )
             self._sound.play_enable()
             if count > 0:
-                v_txt = f"Var {target_var}" if target_var is not None else "Spezial (0/2)"
-                g_txt = "" if target_gender is None else (" ♂" if target_gender == 0 else " ♀")
                 self._set_status(
-                    f"★ {count} Dino(s) auf {v_txt}{g_txt} gesetzt (ungeladene Dinos erhalten automatisch den Skin)."
+                    f"★ {count} Dino(s) auf Spezial-Variante (0/2) gesetzt (ungeladene Dinos erhalten automatisch den Skin)."
                 )
             else:
                 self._set_status("Keine passenden Dinos der ausgewählten Arten im Bereich gefunden.")

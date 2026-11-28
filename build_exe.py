@@ -23,6 +23,12 @@ def build_executable(onefile: bool = False) -> Path:
 
     mode_flag = "--onefile" if onefile else "--onedir"
 
+    import keystone
+
+    keystone_dll = Path(keystone.__file__).resolve().parent / "keystone.dll"
+    if not keystone_dll.exists():
+        raise FileNotFoundError(f"keystone.dll missing at: {keystone_dll}")
+
     cmd = [
         sys.executable,
         "-m",
@@ -33,6 +39,7 @@ def build_executable(onefile: bool = False) -> Path:
         "--windowed",
         f"--icon={icon_path}",
         f"--name={APP_NAME}",
+        f"--add-binary={keystone_dll};keystone",
         "--add-data=assets;assets",
         "--add-data=data;data",
         "main.py",

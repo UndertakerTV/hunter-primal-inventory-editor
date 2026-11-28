@@ -725,50 +725,64 @@ def _enable_no_sway(proc: ProcessHandle, _params: dict[str, float]) -> ActiveChe
 
 
 # ---------------------------------------------------------------------------
-# 10. One Hit Kill
+# 10. One Hit Kill (100% Damage Share -> volles Geld & volle XP)
 # ---------------------------------------------------------------------------
 def _enable_one_hit_kill(proc: ProcessHandle, _params: dict[str, float]) -> ActiveCheatState:
-    mod = proc.get_module(TARGET_MODULE)
-    patch_addr = mod.base_addr + 0x2CE3A0
-    patch_len = 6
-    orig = proc.read_bytes(patch_addr, patch_len)
-    expected = b"\xD9\x96\xA8\x00\x00\x00"
-    if orig != expected:
-        raise MemoryError(
-            f"One Hit Kill: Unerwartete Bytes @ 0x{patch_addr:08X} "
-            f"(gefunden: {orig.hex(' ').upper()}, erwartet: {expected.hex(' ').upper()})."
-        )
-    ret_addr = patch_addr + patch_len
+    instant_base = proc.aob_scan_module(
+        TARGET_MODULE,
+        "8B 97 04 14 00 00 D9 44 2A 14 8B C2 85 C0 D8 44 24 0C",
+    )
+    bleed_base = proc.aob_scan_module(
+        TARGET_MODULE,
+        "8B 73 04 D9 44 37 04 D8 4C 24 20 D9 5C 24 14 D9 43 10",
+    )
+
+    instant_addr = instant_base + 0x06  # fld [edx+ebp+0x14]; mov eax, edx (6 bytes)
+    bleed_addr = bleed_base + 0x03      # fld [edi+esi+0x04]; fmul [esp+0x20] (8 bytes)
+
+    orig_instant = proc.read_bytes(instant_addr, 6)
+    orig_bleed = proc.read_bytes(bleed_addr, 8)
+
+    ret_instant = instant_addr + 6
+    ret_bleed = bleed_addr + 8
 
     cave = proc.alloc(0x1000)
+    ohk_dmg_addr = cave
+    code_instant = cave + 0x10
+    code_bleed = cave + 0x40
     state = ActiveCheatState(allocs=[cave])
     try:
-        asm = f"""
-            test esi, esi
-            jz originalcode
-            cmp dword ptr [esi], 0x00CFD20C
-            je originalcode
-            cmp dword ptr [esi+0xA8], 0
-            je originalcode
+        proc.write_float(ohk_dmg_addr, 999999.0)
 
-            fcom dword ptr [esi+0xA8]
-            push eax
-            fnstsw ax
-            sahf
-            pop eax
-            jae originalcode
-
-            fst dword ptr [esi+0xA8]
-            mov dword ptr [esi+0xA8], 0
-            jmp exit_lbl
-        originalcode:
-            fst dword ptr [esi+0xA8]
-        exit_lbl:
-            jmp 0x{ret_addr:X}
+        # 1) Instant-damage path in CAnimal::ProcessWounds:
+        #    Boost wound.damage ([edx+ebp+0x14]) before AddPlayerDamage & InflictDamage.
+        asm_instant = f"""
+            mov dword ptr [edx+ebp+0x14], 0x497423F0
+            fld dword ptr [edx+ebp+0x14]
+            mov eax, edx
+            jmp 0x{ret_instant:X}
         """
-        proc.write_bytes(cave, assemble_x86(asm, cave))
-        proc.write_bytes(patch_addr, make_jmp_patch(patch_addr, cave, patch_len))
-        state.patches.append((patch_addr, orig))
+        # 2) Bleed-damage path in WoundBleed (used by guns/bows on dinos):
+        #    [esp+0x24] is CAnimal* (NULL for player) -> boost to 999999.0f only for dinos!
+        asm_bleed = f"""
+            cmp dword ptr [esp+0x24], 0
+            je normal_bleed
+            fld dword ptr [0x{ohk_dmg_addr:X}]
+            jmp 0x{ret_bleed:X}
+        normal_bleed:
+            fld dword ptr [edi+esi+0x04]
+            fmul dword ptr [esp+0x20]
+            jmp 0x{ret_bleed:X}
+        """
+
+        proc.write_bytes(code_instant, assemble_x86(asm_instant, code_instant))
+        proc.write_bytes(code_bleed, assemble_x86(asm_bleed, code_bleed))
+
+        proc.write_bytes(instant_addr, make_jmp_patch(instant_addr, code_instant, 6))
+        state.patches.append((instant_addr, orig_instant))
+
+        proc.write_bytes(bleed_addr, make_jmp_patch(bleed_addr, code_bleed, 8))
+        state.patches.append((bleed_addr, orig_bleed))
         return state
     except Exception:
         _rollback(proc, state)
@@ -891,8 +905,72 @@ def _enable_stealth_vision(proc: ProcessHandle, _params: dict[str, float]) -> Ac
     return ActiveCheatState(patches=[(patch_addr, orig)])
 
 
+def _enable_max_score(proc: ProcessHandle, params: dict[str, float]) -> ActiveCheatState:
+    """Force max dinosaur weight & 100% trophy integrity and apply optional score multiplier."""
+    weight_base = proc.aob_scan_module(
+        TARGET_MODULE,
+        "D9 5C 24 04 D9 44 24 0C D9 04 24 D9 C0 DE EA D8",
+    )
+    end_base = proc.aob_scan_module(
+        TARGET_MODULE,
+        "DE C1 D9 5C 24 0C D9 44 24 0C 83 C4 10 C3",
+    )
+
+    weight_addr = weight_base + 0x04  # fld [esp+0x0C]; fld [esp] (7 bytes)
+    end_addr = end_base + 0x02        # fstp [esp+0x0C]; fld [esp+0x0C] (8 bytes)
+
+    orig_weight = proc.read_bytes(weight_addr, 7)
+    orig_end = proc.read_bytes(end_addr, 8)
+
+    ret_weight = weight_addr + 7
+    ret_end = end_addr + 8
+
+    cave = proc.alloc(0x1000)
+    score_mult_addr = cave
+    code_weight = cave + 0x10
+    code_end = cave + 0x60
+    mult_val = float(params.get("score_mult", 1.0))
+
+    state = ActiveCheatState(allocs=[cave], param_addrs={"score_mult": score_mult_addr})
+    try:
+        proc.write_float(score_mult_addr, mult_val)
+
+        # In CAnimal::CalculateScore (edx = CAnimal*):
+        # [esp+0x04] = max_w, [esp+0x0C] = weight, [edx+0x1354] = m_weight, [edx+0x1374] = m_trophyIntegrity
+        asm_weight = f"""
+            push eax
+            mov eax, dword ptr [esp+0x08]
+            mov dword ptr [edx+0x1354], eax
+            mov dword ptr [esp+0x10], eax
+            mov dword ptr [edx+0x1374], 0x3F800000
+            pop eax
+            fld dword ptr [esp+0x0C]
+            fld dword ptr [esp]
+            jmp 0x{ret_weight:X}
+        """
+        asm_end = f"""
+            fmul dword ptr [0x{score_mult_addr:X}]
+            fstp dword ptr [esp+0x0C]
+            fld dword ptr [esp+0x0C]
+            jmp 0x{ret_end:X}
+        """
+
+        proc.write_bytes(code_weight, assemble_x86(asm_weight, code_weight))
+        proc.write_bytes(code_end, assemble_x86(asm_end, code_end))
+
+        proc.write_bytes(weight_addr, make_jmp_patch(weight_addr, code_weight, 7))
+        state.patches.append((weight_addr, orig_weight))
+
+        proc.write_bytes(end_addr, make_jmp_patch(end_addr, code_end, 8))
+        state.patches.append((end_addr, orig_end))
+        return state
+    except Exception:
+        _rollback(proc, state)
+        raise
+
+
 # ---------------------------------------------------------------------------
-# Registry of all 12 cheats (grouped logically)
+# Registry of all 13 cheats (grouped logically)
 # ---------------------------------------------------------------------------
 CHEATS: list[CheatSpec] = [
     # --- Charakter & Überleben ---
@@ -1007,10 +1085,30 @@ CHEATS: list[CheatSpec] = [
     CheatSpec(
         id="one_hit_kill",
         name="One Hit Kill",
-        description="Tötet Dinosaurier & Gegner mit einem Treffer.",
+        description="Tötet Dinosaurier mit einem Treffer bei 100 % Schadensanteil (volles Geld & XP).",
         category="Kampf",
         default_hotkey="Ctrl+F10",
         enable_fn=_enable_one_hit_kill,
+    ),
+    CheatSpec(
+        id="max_score",
+        name="Max Trophy Score",
+        description="Setzt Dino-Gewicht auf Maximum, Trophy Integrity auf 100 % und multipliziert den Score.",
+        category="Kampf",
+        default_hotkey="-",
+        enable_fn=_enable_max_score,
+        live_params=[
+            LiveParamSpec(
+                key="score_mult",
+                label="Score-Multiplikator",
+                min_val=1.0,
+                max_val=10.0,
+                step=0.5,
+                default_val=1.0,
+                decimals=1,
+                suffix="x",
+            )
+        ],
     ),
     CheatSpec(
         id="freeze_dinos",

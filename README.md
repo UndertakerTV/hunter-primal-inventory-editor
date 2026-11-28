@@ -50,7 +50,7 @@ Ein nativer Windows-GUI-Editor und Echtzeit-Trainer für *theHunter: Primal* (`t
   - Vereint die 4 spielbaren Überlebenden, Savegame-Attribute (Tokens, XP, Gesundheit, Steine, *Intro überspringen*, *Alles maximieren*), freigeschaltete Baupläne als visuelle Bildkacheln sowie Savegame-Pfad, Explorer-Shortcut und manuelle Backups auf einer Seite.
 
 - **Eingebetteter Live-Trainer, 3D-ESP & RAM-Werte-Editor**:
-  - 12 AOB-Code-Cave-Cheats (inkl. *Friedliche Dinos & Stealth*), Marker-Teleport (`Strg + T`) und Live-Karte-Aufdecken.
+  - 13 AOB-Code-Cave-Cheats (inkl. *One Hit Kill* mit 100 % Schadensanteil, *Max Trophy Score* & *Friedliche Dinos & Stealth*), Marker-Teleport (`Strg + T`) und Live-Karte-Aufdecken.
   - **Dino- & Kisten-ESP (`Strg + F11`)** mit frei wählbarer Distanz von **0 bis 10.000 m**, nativen 3D-Ingame-Outlines, exakter Spezial-Varianten-Erkennung und Kisten-Inhalten als echte Item-Icons direkt im Spiel.
   - **Live-Welt & Wetter** (Tageszeit, Zeit einfrieren, Sturmstärke) und dedizierter Bereich **Live-Spielerwerte (RAM)** für **Tokens**, **Gesundheit (HP)**, **Steine**, **Level** und **Survival-Bonus**.
 
@@ -132,11 +132,11 @@ Dedizierter Bereich zum Auslesen und direkten Editieren im laufenden Spiel (sofo
 - **Karten-Marker-Teleport (`Strg + T`):** Teleportiert dich direkt an den gesetzten Ingame-HunterMate-Marker inkl. Geländehöhen-Berechnung und Fly-Skript-Synchronisation.
 - **Karte komplett aufdecken:** Entfernt den Fog of War sofort live im laufenden Spiel.
 
-#### 12 Live-Cheats (AOB-Code-Caves)
+#### 13 Live-Cheats (AOB-Code-Caves)
 - **Charakter & Überleben:** *Unlimited Health*, *Unlimited Stamina*
 - **Bewegung & Welt:** *Speedhack v.3* (ruckelfrei), *Fly Skript* (kompatibel mit allen Teleports), *MaxSlope & Wandklettern* (90°-Wände)
 - **Waffen & Munition:** *No Reload*, *Unlimited Ammo*, *No Recoil*, *No Sway*
-- **Kampf & KI:** *One Hit Kill*, *Dinos einfrieren* (inkl. Quetzalcoatlus-Flugbahn), *Friedliche Dinos & Stealth* (aufklappbare Ghost-Gruppe: Keine Aggression, Lautlos, Geruchlos & Unsichtbar)
+- **Kampf & KI:** *One Hit Kill* (100 % Schadensanteil für volles Geld & volle XP), *Max Trophy Score* (Maximalgewicht, 100 % Trophy Integrity & Live-Score-Multiplikator `1.0×`–`10.0×`), *Dinos einfrieren* (inkl. Quetzalcoatlus-Flugbahn), *Friedliche Dinos & Stealth* (aufklappbare Ghost-Gruppe: Keine Aggression, Lautlos, Geruchlos & Unsichtbar)
 
 ---
 
@@ -234,7 +234,7 @@ In *theHunter: Primal* wird jedem Ausrüstungs- und Kleidungsplatz im Savegame e
 ## Installation & Start
 
 ### Option A: Portable Standalone-EXE (ohne Python)
-1. Lade das aktuelle Release-Archiv **[`theHunter_Primal_Inventory_Editor_v1.2.0.zip`](https://github.com/UndertakerTV/hunter-primal-inventory-editor/releases/latest)** herunter.
+1. Lade das aktuelle Release-Archiv **[`theHunter_Primal_Inventory_Editor_v1.3.0.zip`](https://github.com/UndertakerTV/hunter-primal-inventory-editor/releases/latest)** herunter.
 2. Entpacke das ZIP-Archiv an einen beliebigen Ort.
 3. Starte **`theHunter_Primal_Editor.exe`** – es wird keine Python-Installation benötigt.
 
@@ -259,7 +259,7 @@ python main.py
 pip install pyinstaller
 python build_exe.py
 ```
-Erzeugt automatisch den portablen Build unter `dist/theHunter_Primal_Editor/` sowie das fertige Release-Archiv `theHunter_Primal_Inventory_Editor_v1.2.0.zip`.
+Erzeugt automatisch den portablen Build unter `dist/theHunter_Primal_Editor/` sowie das fertige Release-Archiv `theHunter_Primal_Inventory_Editor_v1.3.0.zip`.
 
 ### Tests ausführen
 ```bash

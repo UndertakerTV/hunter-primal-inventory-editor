@@ -139,7 +139,7 @@ def capture_all() -> None:
     pix_prof.save(str(out_dir / "screenshot_page_player_world.png"))
     print("Saved screenshot_page_profile.png")
 
-    # 4. Page 4: Live-Cheats (12 Cheats, Dino-ESP, Live World & Weather, Live Player Stats)
+    # 4. Page 4: Live-Cheats (13 Cheats, Dino-ESP, Live World & Weather, Live Player Stats)
     win._switch_page("cheats")
     _settle(app, 0.12)
     win.grab().save(str(out_dir / "screenshot_page_cheats.png"))

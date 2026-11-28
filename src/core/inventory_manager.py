@@ -6,7 +6,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 import shutil
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from ..config import (
     CLOTHING_SETS,
@@ -38,14 +38,32 @@ class InventoryManager:
         self.current_filepath: Optional[Path] = None
         self.raw_data: Dict[str, Any] = {}
         self.items: List[InventoryItem] = []
-        self._is_modified: bool = False
+        self._modified_listeners: List[Callable[[bool], None]] = []
+        self.__is_modified: bool = False
         self.live_mode: bool = False
         self.live_pid: Optional[int] = None
         self._live_guid_to_local_id: Dict[str, int] = {}
 
     @property
+    def _is_modified(self) -> bool:
+        return self.__is_modified
+
+    @_is_modified.setter
+    def _is_modified(self, value: bool) -> None:
+        new_val = bool(value)
+        changed = self.__is_modified != new_val
+        self.__is_modified = new_val
+        if changed:
+            for cb in list(self._modified_listeners):
+                cb(new_val)
+
+    def add_modified_listener(self, callback: Callable[[bool], None]) -> None:
+        if callback not in self._modified_listeners:
+            self._modified_listeners.append(callback)
+
+    @property
     def is_modified(self) -> bool:
-        return self._is_modified
+        return self.__is_modified
 
     # --------------------------------------------------------------------------
     # Player Stats & Attributes

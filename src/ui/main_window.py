@@ -347,6 +347,7 @@ class MainWindow(QMainWindow):
         menu_edit.addAction(act_reload)
 
     def _connect_signals(self):
+        self.inventory_manager.add_modified_listener(lambda _m: self._update_title())
         self.scene.tab_changed.connect(lambda _: None)
         self.scene.status_message.connect(self.statusBar().showMessage)
         self.scene.item_moved.connect(lambda _g, _s: self._update_title())

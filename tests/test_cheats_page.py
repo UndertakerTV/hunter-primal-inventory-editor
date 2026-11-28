@@ -78,7 +78,10 @@ class FakeProcessHandle:
             (0x00100000, "89 96 34 01 00 00 74 58 D9 86 38 01 00 00 8B 44 24 1C"),
             (0x001581F1, "D9 83 58 01 00 00 50 D8 4D 0C 8B C7"),
             (0x001586C1, "D9 45 0C DD 05 48 77 D2 00 8D 70 18"),
-            (0x002CE3A0, "D9 96 A8 00 00 00"),
+            (0x001E2D4B, "8B 97 04 14 00 00 D9 44 2A 14 8B C2 85 C0 D8 44 24 0C"),
+            (0x002CED17, "8B 73 04 D9 44 37 04 D8 4C 24 20 D9 5C 24 14 D9 43 10"),
+            (0x001E7D8D, "D9 5C 24 04 D9 44 24 0C D9 04 24 D9 C0 DE EA D8"),
+            (0x001E7DC2, "DE C1 D9 5C 24 0C D9 44 24 0C 83 C4 10 C3"),
             (0x0028280E, "83 FD 02 0F 94 C2 52 E8 E6 1A 00 00"),
             (0x00282771, "83 7C 24 0C 02 8B 4F 04 8D 04 9B 8A 5C 81 08 75 41"),
             (0x0027CA50, "C7 40 08 00 00 00 00 BE 01 00 00 00 89 70 0C C6 40 08 01"),
@@ -137,7 +140,7 @@ class FakeProcessHandle:
 
 def test_all_10_aob_cheats_in_editor() -> None:
     proc = FakeProcessHandle()
-    assert len(CHEATS) == 12
+    assert len(CHEATS) == 13
 
     all_specs = []
     for spec in CHEATS:
@@ -168,7 +171,7 @@ def test_main_window_has_cheats_page(qapp) -> None:
     win = MainWindow()
     try:
         assert win.stack.count() == 4
-        assert len(win.cheats_view._cards) == 12
+        assert len(win.cheats_view._cards) == 13
         assert len(win.cheats_view._cards["passive_dinos"]._sub_toggles) == 4
 
         win._switch_page("cheats")
@@ -642,3 +645,32 @@ def test_convert_dino_to_special() -> None:
     frame = DinoEspReader().read_frame(proc, max_distance=0.0, hide_dead=True)  # type: ignore[arg-type]
     assert frame is not None and len(frame.dinos) == 1
     assert abs(frame.dinos[0].x - 2521.0) < 0.01 and abs(frame.dinos[0].z - (-1752.0)) < 0.01
+
+
+def test_save_button_highlights_on_any_change(qapp) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    win = MainWindow()
+    try:
+        # Reset dirty state
+        win.inventory_manager._is_modified = False
+        assert win.nav_bar.btn_save.text() == "Speichern"
+
+        # 1) Spawning an item from catalog must highlight save button
+        win.scene.spawn_item_auto(9)
+        assert win.inventory_manager.is_modified is True
+        assert win.nav_bar.btn_save.text() == "Speichern *"
+
+        # Reset & verify direct item health/ammo edit highlights save button
+        win.inventory_manager._is_modified = False
+        assert win.nav_bar.btn_save.text() == "Speichern"
+        win.inventory_manager._is_modified = True
+        assert win.nav_bar.btn_save.text() == "Speichern *"
+
+        # Reset & verify stat change highlights save button
+        win.inventory_manager._is_modified = False
+        assert win.nav_bar.btn_save.text() == "Speichern"
+        win.inventory_manager.tokens = 12345
+        assert win.nav_bar.btn_save.text() == "Speichern *"
+    finally:
+        win.close()
+        qapp.processEvents()

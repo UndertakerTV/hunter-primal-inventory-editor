@@ -12,7 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 DIST_DIR = PROJECT_ROOT / "dist"
 BUILD_DIR = PROJECT_ROOT / "build"
 APP_NAME = "theHunter_Primal_Editor"
-ZIP_FILENAME = "theHunter_Primal_Inventory_Editor_v1.2.0.zip"
+ZIP_FILENAME = "theHunter_Primal_Inventory_Editor_v1.3.0.zip"
 
 
 def build_executable(onefile: bool = False) -> Path:

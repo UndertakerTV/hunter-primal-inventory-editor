@@ -167,12 +167,12 @@ def test_main_window_has_cheats_page(qapp) -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     win = MainWindow()
     try:
-        assert win.stack.count() == 5
+        assert win.stack.count() == 4
         assert len(win.cheats_view._cards) == 12
         assert len(win.cheats_view._cards["passive_dinos"]._sub_toggles) == 4
 
         win._switch_page("cheats")
-        assert win.stack.currentIndex() == 4
+        assert win.stack.currentIndex() == 3
         assert win.btn_nav_cheats.isChecked()
     finally:
         win.close()
@@ -239,7 +239,16 @@ def test_dino_esp_reader_and_projection() -> None:
         proc, max_distance=200.0, hide_dead=True, only_special=True  # type: ignore[arg-type]
     )
     assert frame_sp is not None and len(frame_sp.dinos) == 1 and frame_sp.dinos[0].is_special is True
+    from src.core.dino_esp import OFF_ANIMAL_GENDER
+
+    # T-Rex Var 2 Male (gender=0) is a duplicate of standard t_rex -> NOT special
     proc.write_u32(dino + OFF_ANIMAL_VARIATION, 2)
+    proc.write_u32(dino + OFF_ANIMAL_GENDER, 0)
+    frame_dup = reader.read_frame(proc, max_distance=200.0, hide_dead=True)  # type: ignore[arg-type]
+    assert frame_dup is not None and frame_dup.dinos[0].is_special is False
+
+    # T-Rex Var 2 Female (gender=1) is t_rex_04 -> genuinely special
+    proc.write_u32(dino + OFF_ANIMAL_GENDER, 1)
     frame_sp2 = reader.read_frame(proc, max_distance=200.0, hide_dead=True)  # type: ignore[arg-type]
     assert frame_sp2 is not None and frame_sp2.dinos[0].is_special is True
     proc.write_u32(dino + OFF_ANIMAL_VARIATION, 1)

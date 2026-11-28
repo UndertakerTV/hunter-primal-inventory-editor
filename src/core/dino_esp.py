@@ -130,6 +130,28 @@ user32.GetForegroundWindow.argtypes = []
 user32.GetForegroundWindow.restype = wintypes.HWND
 
 
+# Exact (variation, gender) pairs that load a genuinely distinct rare/special 3D skin
+# (excluding engine duplicates of the standard Var 1 model).
+# gender: 0 = male, 1 = female
+SPECIES_SPECIAL_COMBOS: dict[str, tuple[tuple[int, int], ...]] = {
+    "animal.t_rex_agent": ((0, 0), (0, 1), (2, 1)),           # t_rex_03 (♂), t_rex_05 Alpha (♀), t_rex_04 (♀)
+    "animal.utahraptor_agent": ((0, 0), (2, 1)),              # utahraptor_03 Rotkopf (♂), utahraptor_04 (♀)
+    "animal.velociraptor_agent": ((0, 0), (2, 0), (2, 1)),    # velociraptor_04 (♂), velociraptor (♂), velociraptor_05 (♀)
+    "animal.triceratops_agent": ((0, 0), (2, 0), (2, 1)),     # triceratops_03 (♂), triceratops_04 (♂), triceratops_02 (♀)
+    "animal.quetzalcoatlus_agent": ((0, 1), (2, 0), (2, 1)),  # quetzalcoatlus_03 Melanistisch (♀), _02 (♂), _04 (♀)
+}
+
+
+def is_special_dino(species_key: str, variation: int, gender: int, health: float = 0.0) -> bool:
+    """Return True only when (species_key, variation, gender) loads a genuinely special 3D skin (or Alpha boss)."""
+    if species_key == "animal.t_rex_agent" and health >= 200000.0:
+        return True
+    combos = SPECIES_SPECIAL_COMBOS.get(species_key)
+    if combos is not None:
+        return (variation, gender) in combos
+    return variation != 1
+
+
 @dataclass(frozen=True)
 class DinoEntry:
     ptr: int
@@ -517,7 +539,7 @@ class DinoEspReader:
                     dist = math.sqrt(dx * dx + dy * dy + dz * dz)
                     if max_distance > 0.0 and dist > max_distance:
                         continue
-                    is_special = variation != 1
+                    is_special = is_special_dino(sp_key, variation, gender, safe_hp)
                     if only_special and not is_special:
                         continue
                     entry_color = DEAD_COLOR_HEX if is_dead else (SPECIAL_COLOR_HEX if is_special else color_hex)
@@ -768,17 +790,26 @@ def convert_dinos_to_special(
 
     converted = 0
     for idx, dino in enumerate(frame.dinos):
-        valid = SPECIES_SPECIAL_VARIATIONS.get(dino.species_key, (0, 2))
         if target_variation is not None:
             var = int(target_variation)
+            gen = target_gender
         else:
-            if not valid:
-                continue
             if dino.is_special and target_gender is None:
                 continue
-            var = valid[idx % len(valid)]
+            combos = SPECIES_SPECIAL_COMBOS.get(dino.species_key)
+            if combos:
+                # Prefer a real special combo matching the dino's current gender if available
+                preferred = [c for c in combos if c[1] == (target_gender if target_gender is not None else dino.gender)]
+                pool = preferred if preferred else list(combos)
+                var, gen = pool[idx % len(pool)]
+            else:
+                valid = SPECIES_SPECIAL_VARIATIONS.get(dino.species_key, (0, 2))
+                if not valid:
+                    continue
+                var = valid[idx % len(valid)]
+                gen = target_gender
         try:
-            set_dino_variation(proc, dino.ptr, var, gender=target_gender, species_key=dino.species_key)
+            set_dino_variation(proc, dino.ptr, var, gender=gen, species_key=dino.species_key)
             converted += 1
         except MemoryError:
             continue

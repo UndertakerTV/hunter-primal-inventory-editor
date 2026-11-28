@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -39,6 +40,14 @@ from ..core.dino_esp import (
     SPECIES_META,
     convert_dinos_to_special,
     teleport_dinos_to_player,
+)
+from ..core.player_live import (
+    read_live_player_stats,
+    write_live_health,
+    write_live_level,
+    write_live_rocks,
+    write_live_survival_bonus,
+    write_live_tokens,
 )
 from ..core.trainer_cheats import (
     CHEATS,
@@ -60,127 +69,164 @@ from ..utils.trainer_hotkeys import GlobalHotkeyManager, format_qt_key_event
 from ..utils.trainer_sound import SoundFeedback
 from .dino_skin_picker import DinoSkinPickerDialog
 from .esp_overlay import DinoEspOverlay
+from .theme import (
+    ACCENT,
+    ACCENT_INK,
+    ACCENT_SOFT,
+    ACCENT_BORDER,
+    BG_ELEVATED,
+    BG_GROUND,
+    BG_INPUT,
+    BG_SURFACE,
+    BORDER_DEFAULT,
+    BORDER_STRONG,
+    BORDER_SUBTLE,
+    DANGER,
+    DANGER_BORDER,
+    DANGER_HOVER,
+    DANGER_SOFT,
+    FONT_MONO,
+    FONT_UI,
+    INK_MUTED,
+    INK_PRIMARY,
+    INK_SECONDARY,
+    LIVE,
+    LIVE_BORDER,
+    LIVE_HOVER,
+    LIVE_SOFT,
+    RADIUS_CONTROL,
+    RADIUS_PANEL,
+)
 
 TARGET_EXE = "thehunterprimal.exe"
 
-CHEATS_STYLESHEET = """
-QWidget#cheatsRoot {
-    background-color: #12151A;
-    color: #E5E7EB;
-    font-family: "Segoe UI", sans-serif;
-}
-QScrollArea#cheatsScroll {
+CHEATS_STYLESHEET = f"""
+QWidget#cheatsRoot {{
+    background-color: {BG_GROUND};
+    color: {INK_PRIMARY};
+    font-family: {FONT_UI};
+}}
+QScrollArea#cheatsScroll {{
     border: none;
     background-color: transparent;
-}
-QWidget#cheatsScrollContent {
+}}
+QWidget#cheatsScrollContent {{
     background-color: transparent;
-}
-QFrame#cheatsHeaderBar {
-    background-color: #181C22;
-    border: 1px solid #252A33;
-    border-radius: 8px;
-}
-QFrame#cheatCard {
-    background-color: #181C22;
-    border: 1px solid #252A33;
-    border-radius: 8px;
-}
-QFrame#cheatCard[active="true"] {
-    border: 1px solid #10B981;
-    background-color: #131F20;
-}
-QLabel#cheatsTitle {
-    font-size: 16px;
-    font-weight: 700;
-    color: #ECEFF4;
-}
-QLabel#cheatsSubtitle {
-    font-size: 11px;
-    color: #9AA0A6;
-}
-QLabel#cheatName {
-    font-size: 13px;
-    font-weight: 600;
-    color: #F3F4F6;
-}
-QLabel#cheatDesc {
-    font-size: 11px;
-    color: #9CA3AF;
-}
-QLabel#sectionHeader {
-    font-size: 11px;
-    font-weight: 700;
-    color: #5DADE2;
-    letter-spacing: 0.8px;
-    padding: 8px 2px 2px 2px;
-}
-QLabel#paramLabel {
-    font-size: 11px;
-    color: #CBD5E1;
-}
-QPushButton#hotkeyBtn {
-    background-color: #1F242C;
-    color: #D1D5DB;
-    border: 1px solid #353E4E;
-    border-radius: 5px;
-    padding: 4px 10px;
-    font-size: 11px;
-    font-weight: 600;
-    min-width: 74px;
-}
-QPushButton#hotkeyBtn:hover {
-    background-color: #28303D;
-    border-color: #5DADE2;
-}
-QPushButton#hotkeyBtn[listening="true"] {
-    background-color: #1E3A5F;
-    color: #93C5FD;
-    border-color: #3B82F6;
-}
-QPushButton#cheatsActionBtn {
-    background-color: #1F242C;
-    color: #E5E7EB;
-    border: 1px solid #353E4E;
-    border-radius: 6px;
-    padding: 6px 12px;
+}}
+QFrame#cheatsTopBar {{
+    background-color: {BG_SURFACE};
+    border-bottom: 1px solid {BORDER_DEFAULT};
+}}
+QFrame#cheatCard {{
+    background-color: {BG_SURFACE};
+    border: 1px solid {BORDER_DEFAULT};
+    border-radius: {RADIUS_PANEL}px;
+}}
+QFrame#cheatCard[active="true"] {{
+    border: 1px solid {LIVE_BORDER};
+    background-color: {LIVE_SOFT};
+}}
+QFrame#cheatRow {{
+    background-color: transparent;
+    border: none;
+    border-left: 2px solid transparent;
+    border-bottom: 1px solid {BORDER_SUBTLE};
+}}
+QFrame#cheatRow[active="true"] {{
+    background-color: {LIVE_SOFT};
+    border-left: 2px solid {LIVE};
+}}
+QFrame#categoryPanel {{
+    background-color: {BG_SURFACE};
+    border: 1px solid {BORDER_DEFAULT};
+    border-radius: {RADIUS_PANEL}px;
+}}
+QLabel#categoryTitle {{
     font-size: 12px;
     font-weight: 600;
-}
-QPushButton#cheatsActionBtn:hover {
-    background-color: #28303D;
-    border-color: #4C566A;
-}
-QPushButton#cheatsDangerBtn {
-    background-color: #2D1B1B;
-    color: #FCA5A5;
-    border: 1px solid #5B232B;
-    border-radius: 6px;
-    padding: 6px 12px;
+    color: {INK_PRIMARY};
+    padding: 8px 14px;
+    border-bottom: 1px solid {BORDER_SUBTLE};
+    background-color: transparent;
+}}
+QLabel#cheatName {{
     font-size: 12px;
     font-weight: 600;
-}
-QPushButton#cheatsDangerBtn:hover {
-    background-color: #3D2222;
-    border-color: #EF4444;
-}
-QSlider::groove:horizontal {
-    height: 6px;
-    background: #232A3B;
-    border-radius: 3px;
-}
-QSlider::sub-page:horizontal {
-    background: #10B981;
-    border-radius: 3px;
-}
-QSlider::handle:horizontal {
-    background: #F9FAFB;
-    border: 2px solid #10B981;
-    width: 14px;
-    height: 14px;
+    color: {INK_PRIMARY};
+}}
+QLabel#cheatDesc {{
+    font-size: 11px;
+    color: {INK_MUTED};
+}}
+QLabel#paramLabel {{
+    font-size: 11px;
+    color: {INK_SECONDARY};
+}}
+QPushButton#hotkeyBtn {{
+    background-color: {BG_INPUT};
+    color: {INK_SECONDARY};
+    border: 1px solid {BORDER_DEFAULT};
+    border-radius: {RADIUS_CONTROL}px;
+    padding: 3px 8px;
+    font-family: {FONT_MONO};
+    font-size: 11px;
+    font-weight: 500;
+    min-width: 68px;
+}}
+QPushButton#hotkeyBtn:hover {{
+    background-color: {BG_ELEVATED};
+    color: {INK_PRIMARY};
+    border-color: {BORDER_STRONG};
+}}
+QPushButton#hotkeyBtn[listening="true"] {{
+    background-color: {ACCENT_SOFT};
+    color: {ACCENT};
+    border-color: {ACCENT};
+}}
+QPushButton#cheatsActionBtn {{
+    background-color: {BG_ELEVATED};
+    color: {INK_PRIMARY};
+    border: 1px solid {BORDER_DEFAULT};
+    border-radius: {RADIUS_CONTROL}px;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 500;
+}}
+QPushButton#cheatsActionBtn:hover {{
+    background-color: #2A2F35;
+    border-color: {BORDER_STRONG};
+}}
+QPushButton#cheatsDangerBtn {{
+    background-color: {DANGER_SOFT};
+    color: {DANGER};
+    border: 1px solid {DANGER_BORDER};
+    border-radius: {RADIUS_CONTROL}px;
+    padding: 5px 11px;
+    font-size: 11px;
+    font-weight: 600;
+}}
+QPushButton#cheatsDangerBtn:hover {{
+    background-color: #361E20;
+    color: {DANGER_HOVER};
+    border-color: {DANGER};
+}}
+QSlider::groove:horizontal {{
+    height: 4px;
+    background: {BORDER_DEFAULT};
+    border-radius: 2px;
+}}
+QSlider::sub-page:horizontal {{
+    background: {LIVE};
+    border-radius: 2px;
+}}
+QSlider::handle:horizontal {{
+    background: {INK_PRIMARY};
+    border: 2px solid {LIVE};
+    width: 12px;
+    height: 12px;
     margin: -5px 0;
-    border-radius: 8px;
-}
+    border-radius: 7px;
+}}
 """
 
 
@@ -212,11 +258,11 @@ class ToggleSwitch(QPushButton):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setCheckable(True)
-        self.setFixedSize(46, 24)
+        self.setFixedSize(40, 20)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._thumb_pos = 3.0
         self._anim = QPropertyAnimation(self, b"thumb_pos", self)
-        self._anim.setDuration(140)
+        self._anim.setDuration(130)
         self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.toggled.connect(self._animate)
 
@@ -232,13 +278,13 @@ class ToggleSwitch(QPushButton):
     def _animate(self, checked: bool) -> None:
         self._anim.stop()
         self._anim.setStartValue(self._thumb_pos)
-        self._anim.setEndValue(25.0 if checked else 3.0)
+        self._anim.setEndValue(23.0 if checked else 3.0)
         self._anim.start()
 
     def setCheckedSilent(self, checked: bool) -> None:
         self.blockSignals(True)
         self.setChecked(checked)
-        self._thumb_pos = 25.0 if checked else 3.0
+        self._thumb_pos = 23.0 if checked else 3.0
         self.blockSignals(False)
         self.update()
 
@@ -246,13 +292,13 @@ class ToggleSwitch(QPushButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        track_color = QColor("#10B981") if self.isChecked() else QColor("#2D3446")
+        track_color = QColor(LIVE) if self.isChecked() else QColor(BORDER_DEFAULT)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(track_color)
-        p.drawRoundedRect(QRectF(0, 0, self.width(), self.height()), 12, 12)
+        p.drawRoundedRect(QRectF(0, 0, self.width(), self.height()), 10, 10)
 
-        p.setBrush(QColor("#F9FAFB"))
-        p.drawEllipse(QRectF(self._thumb_pos, 3, 18, 18))
+        p.setBrush(QColor(INK_PRIMARY))
+        p.drawEllipse(QRectF(self._thumb_pos, 3, 14, 14))
         p.end()
 
 
@@ -272,12 +318,12 @@ class CheatCard(QFrame):
         super().__init__(parent)
         self.spec = spec
         self._on_param_change = on_param_change
-        self.setObjectName("cheatCard")
+        self.setObjectName("cheatRow")
         self.setProperty("active", False)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(14, 10, 14, 10)
-        root.setSpacing(8)
+        root.setContentsMargins(12, 7, 12, 7)
+        root.setSpacing(6)
 
         top_row = QHBoxLayout()
         top_row.setSpacing(10)
@@ -292,6 +338,7 @@ class CheatCard(QFrame):
         name_lbl.setObjectName("cheatName")
         desc_lbl = QLabel(spec.description)
         desc_lbl.setObjectName("cheatDesc")
+        desc_lbl.setWordWrap(True)
         text_col.addWidget(name_lbl)
         text_col.addWidget(desc_lbl)
         top_row.addLayout(text_col, stretch=1)
@@ -299,6 +346,7 @@ class CheatCard(QFrame):
         self.hotkey_btn = QPushButton(hotkey or "-")
         self.hotkey_btn.setObjectName("hotkeyBtn")
         self.hotkey_btn.setProperty("listening", False)
+        self.hotkey_btn.setFixedWidth(74)
         self.hotkey_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.hotkey_btn.setToolTip("Klicken, um Hotkey zu ändern (Backspace = Entfernen)")
         self.hotkey_btn.clicked.connect(lambda: on_hotkey_click(spec.id))
@@ -369,12 +417,12 @@ class CheatCard(QFrame):
 
     def _build_param_row(self, p: LiveParamSpec, initial: float) -> QHBoxLayout:
         row = QHBoxLayout()
-        row.setContentsMargins(56, 0, 0, 0)
+        row.setContentsMargins(48, 0, 0, 0)
         row.setSpacing(8)
 
         lbl = QLabel(p.label)
         lbl.setObjectName("paramLabel")
-        lbl.setFixedWidth(96)
+        lbl.setFixedWidth(116)
         row.addWidget(lbl)
 
         scale = int(round(1.0 / p.step)) if p.step < 1.0 else 10
@@ -388,6 +436,7 @@ class CheatCard(QFrame):
         spin.setRange(p.min_val, p.max_val)
         spin.setSingleStep(p.step)
         spin.setDecimals(p.decimals)
+        spin.setFixedWidth(78)
         spin.setValue(initial)
         if p.suffix:
             spin.setSuffix(f" {p.suffix}")
@@ -576,75 +625,178 @@ class CheatsView(QWidget):
 
     def _build_ui(self) -> None:
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(16, 14, 16, 14)
-        main_layout.setSpacing(10)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
 
-        # Header Bar
-        header = QFrame()
-        header.setObjectName("cheatsHeaderBar")
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(14, 10, 14, 10)
+        # Slim Top Command Bar (replaces bloated header card + separate toolbar)
+        top_bar = QFrame()
+        top_bar.setObjectName("cheatsTopBar")
+        top_lay = QHBoxLayout(top_bar)
+        top_lay.setContentsMargins(16, 8, 16, 8)
+        top_lay.setSpacing(10)
 
-        title_col = QVBoxLayout()
-        title_col.setSpacing(2)
-        title_lbl = QLabel("theHunter: Primal — Live-Cheats (AOB-Trainer)")
-        title_lbl.setObjectName("cheatsTitle")
-        sub_lbl = QLabel("x86 Code-Caves & Live-Parameter für thehunterprimal.exe")
-        sub_lbl.setObjectName("cheatsSubtitle")
-        title_col.addWidget(title_lbl)
-        title_col.addWidget(sub_lbl)
-        header_layout.addLayout(title_col, stretch=1)
-
-        self._proc_badge = QLabel("● Warte auf Spiel...")
+        self._proc_badge = QLabel("Warte auf thehunterprimal.exe")
         self._proc_badge.setStyleSheet(
-            "background-color: #1F2430; color: #FBBF24; border: 1px solid #374151; "
-            "border-radius: 12px; padding: 5px 12px; font-size: 12px; font-weight: 600;"
+            f"background-color: {ACCENT_SOFT}; color: {ACCENT}; border: 1px solid {ACCENT_BORDER}; "
+            f"border-radius: {RADIUS_CONTROL}px; padding: 3px 10px; font-family: {FONT_MONO}; font-size: 11px;"
         )
-        header_layout.addWidget(self._proc_badge)
+        top_lay.addWidget(self._proc_badge)
 
-        main_layout.addWidget(header)
-
-        # Toolbar
-        toolbar = QHBoxLayout()
-        toolbar.setSpacing(8)
+        self._local_status_lbl = QLabel("Bereit. Starte thehunterprimal.exe, um Cheats zu aktivieren.")
+        self._local_status_lbl.setStyleSheet(f"font-size: 11px; color: {INK_MUTED}; background: transparent;")
+        top_lay.addWidget(self._local_status_lbl, stretch=1)
 
         self._sound_btn = QPushButton("Sound: An" if self._sound_enabled else "Sound: Aus")
         self._sound_btn.setObjectName("cheatsActionBtn")
         self._sound_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._sound_btn.clicked.connect(self._toggle_sound)
-        toolbar.addWidget(self._sound_btn)
-
-        toolbar.addStretch(1)
+        top_lay.addWidget(self._sound_btn)
 
         disable_all_btn = QPushButton("Alle deaktivieren")
         disable_all_btn.setObjectName("cheatsDangerBtn")
         disable_all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         disable_all_btn.clicked.connect(self._disable_all_cheats)
-        toolbar.addWidget(disable_all_btn)
+        top_lay.addWidget(disable_all_btn)
 
-        main_layout.addLayout(toolbar)
+        main_layout.addWidget(top_bar)
 
-        # Scrollable Cheat List
-        scroll = QScrollArea()
-        scroll.setObjectName("cheatsScroll")
-        scroll.setWidgetResizable(True)
-        scroll_content = QWidget()
-        scroll_content.setObjectName("cheatsScrollContent")
-        cards_layout = QVBoxLayout(scroll_content)
+        # Two-Column Workspace: Left = 12 Live Cheats (compact grouped lists), Right = Dino-ESP + Live World
+        workspace = QHBoxLayout()
+        workspace.setContentsMargins(16, 14, 16, 14)
+        workspace.setSpacing(14)
+
+        # --- LEFT COLUMN: 12 Live Cheats ---
+        left_scroll = QScrollArea()
+        left_scroll.setObjectName("cheatsScroll")
+        left_scroll.setWidgetResizable(True)
+        left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        left_content = QWidget()
+        left_content.setObjectName("cheatsScrollContent")
+        left_lay = QVBoxLayout(left_content)
+        left_lay.setContentsMargins(0, 0, 6, 0)
+        left_lay.setSpacing(10)
+
+        current_category: Optional[str] = None
+        current_panel_lay: Optional[QVBoxLayout] = None
+        for spec in CHEATS:
+            if spec.category != current_category:
+                current_category = spec.category
+                cat_panel = QFrame()
+                cat_panel.setObjectName("categoryPanel")
+                current_panel_lay = QVBoxLayout(cat_panel)
+                current_panel_lay.setContentsMargins(0, 0, 0, 0)
+                current_panel_lay.setSpacing(0)
+                cat_lbl = QLabel(current_category)
+                cat_lbl.setObjectName("categoryTitle")
+                current_panel_lay.addWidget(cat_lbl)
+                left_lay.addWidget(cat_panel)
+            card = CheatCard(
+                spec=spec,
+                hotkey=self._hotkeys[spec.id],
+                param_values=self._param_values[spec.id],
+                on_toggle=self._on_toggle_cheat,
+                on_hotkey_click=self._start_hotkey_capture,
+                on_param_change=self._on_param_changed,
+            )
+            self._cards[spec.id] = card
+            assert current_panel_lay is not None
+            current_panel_lay.addWidget(card)
+
+        # Left column: Karte & Teleport panel (relocated from right Live-World panel)
+        map_tp_panel = QFrame()
+        map_tp_panel.setObjectName("categoryPanel")
+        map_tp_lay = QVBoxLayout(map_tp_panel)
+        map_tp_lay.setContentsMargins(0, 0, 0, 0)
+        map_tp_lay.setSpacing(0)
+
+        map_tp_hdr = QLabel("Karte & Teleport")
+        map_tp_hdr.setObjectName("categoryTitle")
+        map_tp_lay.addWidget(map_tp_hdr)
+
+        # Row 1: Map Marker Teleport + right-aligned Hotkey
+        marker_row_frame = QFrame()
+        marker_row_frame.setObjectName("cheatRow")
+        mr_lay = QHBoxLayout(marker_row_frame)
+        mr_lay.setContentsMargins(12, 8, 12, 8)
+        mr_lay.setSpacing(10)
+
+        mr_txt = QVBoxLayout()
+        mr_txt.setSpacing(1)
+        mr_name = QLabel("Zum Karten-Marker teleportieren")
+        mr_name.setObjectName("cheatName")
+        mr_desc = QLabel("Teleportiert dich direkt zum gesetzten Ingame-Karten-Marker.")
+        mr_desc.setObjectName("cheatDesc")
+        mr_desc.setWordWrap(True)
+        mr_txt.addWidget(mr_name)
+        mr_txt.addWidget(mr_desc)
+        mr_lay.addLayout(mr_txt, stretch=1)
+
+        self._tp_marker_btn = QPushButton("Teleportieren")
+        self._tp_marker_btn.setObjectName("cheatsActionBtn")
+        self._tp_marker_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._tp_marker_btn.clicked.connect(self._on_teleport_to_marker)
+        mr_lay.addWidget(self._tp_marker_btn)
+
+        self._tp_marker_hotkey_btn = QPushButton(self._hotkeys.get("tp_marker", "Ctrl+T"))
+        self._tp_marker_hotkey_btn.setObjectName("hotkeyBtn")
+        self._tp_marker_hotkey_btn.setFixedWidth(74)
+        self._tp_marker_hotkey_btn.setProperty("listening", False)
+        self._tp_marker_hotkey_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._tp_marker_hotkey_btn.setToolTip("Klicken, um Karten-Teleport-Hotkey zu ändern")
+        self._tp_marker_hotkey_btn.clicked.connect(lambda: self._start_hotkey_capture("tp_marker"))
+        mr_lay.addWidget(self._tp_marker_hotkey_btn)
+        map_tp_lay.addWidget(marker_row_frame)
+
+        # Row 2: Reveal Full Map Live
+        reveal_row_frame = QFrame()
+        reveal_row_frame.setObjectName("cheatRow")
+        reveal_row_frame.setStyleSheet("QFrame#cheatRow { border-bottom: none; }")
+        rv_lay = QHBoxLayout(reveal_row_frame)
+        rv_lay.setContentsMargins(12, 8, 12, 8)
+        rv_lay.setSpacing(10)
+
+        rv_txt = QVBoxLayout()
+        rv_txt.setSpacing(1)
+        rv_name = QLabel("Karte komplett aufdecken")
+        rv_name.setObjectName("cheatName")
+        rv_desc = QLabel("Entfernt den Fog of War sofort live im laufenden Spiel.")
+        rv_desc.setObjectName("cheatDesc")
+        rv_desc.setWordWrap(True)
+        rv_txt.addWidget(rv_name)
+        rv_txt.addWidget(rv_desc)
+        rv_lay.addLayout(rv_txt, stretch=1)
+
+        self._reveal_map_btn = QPushButton("Aufdecken")
+        self._reveal_map_btn.setObjectName("cheatsActionBtn")
+        self._reveal_map_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._reveal_map_btn.clicked.connect(self._on_reveal_full_map)
+        rv_lay.addWidget(self._reveal_map_btn)
+        map_tp_lay.addWidget(reveal_row_frame)
+
+        left_lay.addWidget(map_tp_panel)
+
+        left_lay.addStretch(1)
+        left_scroll.setWidget(left_content)
+        workspace.addWidget(left_scroll, stretch=11)
+
+        # --- RIGHT COLUMN: Dino-ESP & Live World ---
+        right_scroll = QScrollArea()
+        right_scroll.setObjectName("cheatsScroll")
+        right_scroll.setWidgetResizable(True)
+        right_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        right_content = QWidget()
+        right_content.setObjectName("cheatsScrollContent")
+        cards_layout = QVBoxLayout(right_content)
         cards_layout.setContentsMargins(0, 0, 4, 0)
-        cards_layout.setSpacing(8)
+        cards_layout.setSpacing(12)
 
-        # Dino-ESP 3D Overlay Section
-        esp_sec = QLabel("DINO-ESP (3D-OVERLAY)")
-        esp_sec.setObjectName("sectionHeader")
-        cards_layout.addWidget(esp_sec)
-
+        # 1. Dino-ESP 3D Overlay Panel
         self._esp_card = QFrame()
         self._esp_card.setObjectName("cheatCard")
         self._esp_card.setProperty("active", False)
         esp_root = QVBoxLayout(self._esp_card)
-        esp_root.setContentsMargins(14, 10, 14, 10)
-        esp_root.setSpacing(8)
+        esp_root.setContentsMargins(14, 12, 14, 12)
+        esp_root.setSpacing(9)
 
         esp_top = QHBoxLayout()
         esp_top.setSpacing(10)
@@ -655,11 +807,9 @@ class CheatsView(QWidget):
 
         esp_txt = QVBoxLayout()
         esp_txt.setSpacing(1)
-        esp_name = QLabel("Dino-ESP 3D-Overlay (Fenster / Borderless)")
+        esp_name = QLabel("Dino- & Kisten-ESP (3D-Overlay)")
         esp_name.setObjectName("cheatName")
-        esp_desc = QLabel(
-            "Zeigt alle gespawnten Dinos (T-Rex, Raptor, Triceratops, Quetzalcoatlus) inkl. Entfernung direkt im Spiel an."
-        )
+        esp_desc = QLabel("Ingame-Silhouetten, Nametags & Kisten-Inhalte (Fenster / Borderless).")
         esp_desc.setObjectName("cheatDesc")
         esp_desc.setWordWrap(True)
         esp_txt.addWidget(esp_name)
@@ -673,29 +823,28 @@ class CheatsView(QWidget):
         self._esp_hotkey_btn.setToolTip("Klicken, um ESP-Hotkey zu ändern")
         self._esp_hotkey_btn.clicked.connect(lambda: self._start_hotkey_capture("esp_3d"))
         esp_top.addWidget(self._esp_hotkey_btn)
-
         esp_root.addLayout(esp_top)
 
         esp_dist_row = QHBoxLayout()
-        esp_dist_row.setContentsMargins(56, 0, 0, 0)
         esp_dist_row.setSpacing(8)
-        dist_lbl = QLabel("Max. Distanz")
+        dist_lbl = QLabel("Distanz")
         dist_lbl.setObjectName("paramLabel")
-        dist_lbl.setFixedWidth(96)
+        dist_lbl.setFixedWidth(74)
         esp_dist_row.addWidget(dist_lbl)
 
         self._esp_dist_slider = NoWheelSlider(Qt.Orientation.Horizontal)
-        self._esp_dist_slider.setRange(0, 2000)
-        self._esp_dist_slider.setSingleStep(50)
+        self._esp_dist_slider.setRange(0, 10000)
+        self._esp_dist_slider.setSingleStep(100)
         self._esp_dist_slider.setValue(int(self._esp_max_distance))
         esp_dist_row.addWidget(self._esp_dist_slider, stretch=1)
 
         self._esp_dist_spin = NoWheelDoubleSpinBox()
-        self._esp_dist_spin.setRange(0.0, 2000.0)
-        self._esp_dist_spin.setSingleStep(50.0)
+        self._esp_dist_spin.setRange(0.0, 10000.0)
+        self._esp_dist_spin.setSingleStep(100.0)
         self._esp_dist_spin.setDecimals(0)
         self._esp_dist_spin.setSuffix(" m")
         self._esp_dist_spin.setSpecialValueText("Alle")
+        self._esp_dist_spin.setFixedWidth(94)
         self._esp_dist_spin.setValue(self._esp_max_distance)
         esp_dist_row.addWidget(self._esp_dist_spin)
 
@@ -715,225 +864,210 @@ class CheatsView(QWidget):
         self._esp_dist_spin.valueChanged.connect(on_dist_spin)
         esp_root.addLayout(esp_dist_row)
 
-        esp_opts_row = QHBoxLayout()
-        esp_opts_row.setContentsMargins(0, 2, 0, 0)
-        esp_opts_row.setSpacing(12)
-        opts_lbl = QLabel("Darstellung")
-        opts_lbl.setObjectName("paramLabel")
-        opts_lbl.setFixedWidth(96)
-        esp_opts_row.addWidget(opts_lbl)
+        # --- Sub-Group 1: Dinos (ESP) ---
+        dino_grp_sep = QFrame()
+        dino_grp_sep.setFixedHeight(1)
+        dino_grp_sep.setStyleSheet(f"background-color: {BORDER_SUBTLE}; border: none;")
+        esp_root.addWidget(dino_grp_sep)
 
+        dino_grp_lbl = QLabel("Dinos")
+        dino_grp_lbl.setStyleSheet(f"color: {INK_SECONDARY}; font-size: 11px; font-weight: 600; background: transparent;")
+        esp_root.addWidget(dino_grp_lbl)
+
+        esp_opts_row1 = QHBoxLayout()
+        esp_opts_row1.setSpacing(10)
         self._esp_outlines_chk = QCheckBox("Ingame-Outlines")
         self._esp_outlines_chk.setChecked(self._esp_show_outlines)
-        self._esp_outlines_chk.setStyleSheet("color: #34D399; font-size: 11px; font-weight: 600;")
         self._esp_outlines_chk.setToolTip(
-            "Nutzt die native Fernglas-Spotting-Silhouette der Engine, farblich nach Dino-Art (Gold für Spezial-Dinos)."
+            "Native Fernglas-Spotting-Silhouette der Engine, farblich nach Dino-Art."
         )
         self._esp_outlines_chk.toggled.connect(lambda _: self._on_esp_options_changed())
-        esp_opts_row.addWidget(self._esp_outlines_chk)
+        esp_opts_row1.addWidget(self._esp_outlines_chk)
 
         self._esp_outline_thick_spin = QSpinBox()
         self._esp_outline_thick_spin.setRange(1, 20)
         self._esp_outline_thick_spin.setValue(self._esp_outline_thickness)
         self._esp_outline_thick_spin.setSuffix(" px")
         self._esp_outline_thick_spin.setEnabled(self._esp_show_outlines)
-        self._esp_outline_thick_spin.setFixedWidth(72)
-        self._esp_outline_thick_spin.setToolTip("Dicke der nativen Ingame-Outlines (1 = hauchdünn, 2–3 = scharf).")
+        self._esp_outline_thick_spin.setFixedWidth(68)
         self._esp_outline_thick_spin.valueChanged.connect(lambda _: self._on_esp_options_changed())
-        esp_opts_row.addWidget(self._esp_outline_thick_spin)
+        esp_opts_row1.addWidget(self._esp_outline_thick_spin)
 
         self._esp_boxes_chk = QCheckBox("3D-Boxen")
         self._esp_boxes_chk.setChecked(self._esp_show_boxes)
-        self._esp_boxes_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
         self._esp_boxes_chk.toggled.connect(lambda _: self._on_esp_options_changed())
-        esp_opts_row.addWidget(self._esp_boxes_chk)
+        esp_opts_row1.addWidget(self._esp_boxes_chk)
 
         self._esp_labels_chk = QCheckBox("Nametags")
         self._esp_labels_chk.setChecked(self._esp_show_labels)
-        self._esp_labels_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
-        self._esp_labels_chk.setToolTip("Blendet Name, Geschlecht, HP und Distanz über Dinos ein oder aus.")
         self._esp_labels_chk.toggled.connect(lambda _: self._on_esp_options_changed())
-        esp_opts_row.addWidget(self._esp_labels_chk)
+        esp_opts_row1.addWidget(self._esp_labels_chk)
+        esp_opts_row1.addStretch(1)
+        esp_root.addLayout(esp_opts_row1)
 
+        esp_opts_row2 = QHBoxLayout()
+        esp_opts_row2.setSpacing(12)
         self._esp_focus_chk = QCheckBox("Nur im Fokus")
         self._esp_focus_chk.setChecked(self._esp_only_focused)
-        self._esp_focus_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
         self._esp_focus_chk.toggled.connect(lambda _: self._on_esp_options_changed())
-        esp_opts_row.addWidget(self._esp_focus_chk)
+        esp_opts_row2.addWidget(self._esp_focus_chk)
 
         self._esp_hide_dead_chk = QCheckBox("Tote ausblenden")
         self._esp_hide_dead_chk.setChecked(self._esp_hide_dead)
-        self._esp_hide_dead_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
         self._esp_hide_dead_chk.toggled.connect(lambda _: self._on_esp_options_changed())
-        esp_opts_row.addWidget(self._esp_hide_dead_chk)
+        esp_opts_row2.addWidget(self._esp_hide_dead_chk)
+        esp_opts_row2.addStretch(1)
+        esp_root.addLayout(esp_opts_row2)
 
-        esp_opts_row.addStretch(1)
-        esp_root.addLayout(esp_opts_row)
-
-        esp_chests_row = QHBoxLayout()
-        esp_chests_row.setContentsMargins(0, 0, 0, 0)
-        esp_chests_row.setSpacing(12)
-        chests_lbl = QLabel("Kisten (3D)")
-        chests_lbl.setObjectName("paramLabel")
-        chests_lbl.setFixedWidth(96)
-        esp_chests_row.addWidget(chests_lbl)
-
-        self._esp_chests_chk = QCheckBox("Kisten anzeigen")
-        self._esp_chests_chk.setChecked(self._esp_show_chests)
-        self._esp_chests_chk.setStyleSheet("color: #22D3EE; font-size: 11px; font-weight: 600;")
-        self._esp_chests_chk.setToolTip(
-            "Zeigt alle gespawnten, noch nicht geleerten Ausrüstungs-Kisten im 3D-ESP an."
-        )
-        self._esp_chests_chk.toggled.connect(lambda _: self._on_esp_options_changed())
-        esp_chests_row.addWidget(self._esp_chests_chk)
-
-        self._esp_chest_contents_chk = QCheckBox("Kisten-Inhalt anzeigen")
-        self._esp_chest_contents_chk.setChecked(self._esp_show_chest_contents)
-        self._esp_chest_contents_chk.setEnabled(self._esp_show_chests)
-        self._esp_chest_contents_chk.setStyleSheet("color: #A5F3FC; font-size: 11px;")
-        self._esp_chest_contents_chk.setToolTip(
-            "Listet alle Items und Stückzahlen direkt über jeder angezeigten Kiste auf."
-        )
-        self._esp_chest_contents_chk.toggled.connect(lambda _: self._on_esp_options_changed())
-        esp_chests_row.addWidget(self._esp_chest_contents_chk)
-
-        esp_chests_row.addStretch(1)
-        esp_root.addLayout(esp_chests_row)
-
+        # Species Filters
         esp_filter_row = QHBoxLayout()
-        esp_filter_row.setContentsMargins(0, 0, 0, 0)
-        esp_filter_row.setSpacing(10)
-        filter_lbl = QLabel("Dino-Arten")
-        filter_lbl.setObjectName("paramLabel")
-        filter_lbl.setFixedWidth(96)
-        esp_filter_row.addWidget(filter_lbl)
-
+        esp_filter_row.setSpacing(8)
         self._esp_species_checks: dict[str, QCheckBox] = {}
         for sp_key, meta in SPECIES_META.items():
-            disp_name, col_hex = meta[0], meta[1]
+            disp_name = meta[0]
             chk = QCheckBox(disp_name)
             chk.setChecked(sp_key in self._esp_species_filters)
-            chk.setStyleSheet(f"color: {col_hex}; font-size: 11px; font-weight: 600;")
             chk.toggled.connect(lambda _: self._on_esp_options_changed())
             self._esp_species_checks[sp_key] = chk
             esp_filter_row.addWidget(chk)
-
-        btn_all_sp = QPushButton("Alle")
-        btn_all_sp.setObjectName("cheatsActionBtn")
-        btn_all_sp.setStyleSheet("padding: 2px 8px; font-size: 10px;")
-        btn_all_sp.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_all_sp.clicked.connect(lambda: self._set_all_species_checked(True))
-        esp_filter_row.addWidget(btn_all_sp)
-
-        btn_none_sp = QPushButton("Keine")
-        btn_none_sp.setObjectName("cheatsActionBtn")
-        btn_none_sp.setStyleSheet("padding: 2px 8px; font-size: 10px;")
-        btn_none_sp.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_none_sp.clicked.connect(lambda: self._set_all_species_checked(False))
-        esp_filter_row.addWidget(btn_none_sp)
-
-        self._esp_special_btn = QPushButton("★ Nur Spezial")
-        self._esp_special_btn.setCheckable(True)
-        self._esp_special_btn.setChecked(self._esp_only_special)
-        self._esp_special_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._esp_special_btn.setToolTip(
-            "Zeigt im ESP und beim Teleportieren nur seltene / Spezial-Varianten der ausgewählten Dino-Arten."
-        )
-        self._esp_special_btn.setStyleSheet(
-            "QPushButton { background-color: #1F242C; color: #F59E0B; border: 1px solid #5B4318; "
-            "border-radius: 5px; padding: 2px 9px; font-size: 10px; font-weight: 700; }"
-            "QPushButton:hover { background-color: #2A251A; border-color: #F59E0B; }"
-            "QPushButton:checked { background-color: #F59E0B; color: #111827; border: 1px solid #FDE68A; }"
-        )
-        self._esp_special_btn.toggled.connect(lambda _: self._on_esp_options_changed())
-        esp_filter_row.addWidget(self._esp_special_btn)
-
         esp_filter_row.addStretch(1)
         esp_root.addLayout(esp_filter_row)
 
+        esp_filter_actions = QHBoxLayout()
+        esp_filter_actions.setSpacing(6)
+        btn_all_sp = QPushButton("Alle Arten")
+        btn_all_sp.setObjectName("cheatsActionBtn")
+        btn_all_sp.setStyleSheet("padding: 3px 8px; font-size: 10px;")
+        btn_all_sp.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_all_sp.clicked.connect(lambda: self._set_all_species_checked(True))
+        esp_filter_actions.addWidget(btn_all_sp)
+
+        btn_none_sp = QPushButton("Keine")
+        btn_none_sp.setObjectName("cheatsActionBtn")
+        btn_none_sp.setStyleSheet("padding: 3px 8px; font-size: 10px;")
+        btn_none_sp.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_none_sp.clicked.connect(lambda: self._set_all_species_checked(False))
+        esp_filter_actions.addWidget(btn_none_sp)
+
+        self._esp_special_btn = QPushButton("Nur Spezial")
+        self._esp_special_btn.setCheckable(True)
+        self._esp_special_btn.setChecked(self._esp_only_special)
+        self._esp_special_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._esp_special_btn.setToolTip("Filtert ESP & Teleport auf seltene Spezial-Varianten.")
+        self._esp_special_btn.setStyleSheet(
+            f"QPushButton {{ background-color: {BG_ELEVATED}; color: {ACCENT}; border: 1px solid {ACCENT_BORDER}; "
+            f"border-radius: {RADIUS_CONTROL}px; padding: 3px 9px; font-size: 10px; font-weight: 600; }}"
+            f"QPushButton:hover {{ background-color: {ACCENT_SOFT}; border-color: {ACCENT}; }}"
+            f"QPushButton:checked {{ background-color: {ACCENT}; color: {ACCENT_INK}; border-color: {ACCENT}; }}"
+        )
+        self._esp_special_btn.toggled.connect(lambda _: self._on_esp_options_changed())
+        esp_filter_actions.addWidget(self._esp_special_btn)
+        esp_filter_actions.addStretch(1)
+        esp_root.addLayout(esp_filter_actions)
+
+        # --- Sub-Group 2: Kisten (ESP) ---
+        chest_grp_sep = QFrame()
+        chest_grp_sep.setFixedHeight(1)
+        chest_grp_sep.setStyleSheet(f"background-color: {BORDER_SUBTLE}; border: none;")
+        esp_root.addWidget(chest_grp_sep)
+
+        chest_grp_row = QHBoxLayout()
+        chest_grp_row.setSpacing(12)
+        chest_grp_lbl = QLabel("Kisten")
+        chest_grp_lbl.setFixedWidth(52)
+        chest_grp_lbl.setStyleSheet(f"color: {INK_SECONDARY}; font-size: 11px; font-weight: 600; background: transparent;")
+        chest_grp_row.addWidget(chest_grp_lbl)
+
+        self._esp_chests_chk = QCheckBox("Kisten anzeigen")
+        self._esp_chests_chk.setChecked(self._esp_show_chests)
+        self._esp_chests_chk.toggled.connect(lambda _: self._on_esp_options_changed())
+        chest_grp_row.addWidget(self._esp_chests_chk)
+
+        self._esp_chest_contents_chk = QCheckBox("Inhalt als Bilder")
+        self._esp_chest_contents_chk.setChecked(self._esp_show_chest_contents)
+        self._esp_chest_contents_chk.setEnabled(self._esp_show_chests)
+        self._esp_chest_contents_chk.toggled.connect(lambda _: self._on_esp_options_changed())
+        chest_grp_row.addWidget(self._esp_chest_contents_chk)
+        chest_grp_row.addStretch(1)
+        esp_root.addLayout(chest_grp_row)
+
+        # --- Sub-Group 3: Dino-Aktionen (Teleport + Hotkey paired, Skins & Varianten grouped) ---
         esp_sep = QFrame()
         esp_sep.setFixedHeight(1)
-        esp_sep.setStyleSheet("background-color: #252A33; border: none;")
+        esp_sep.setStyleSheet(f"background-color: {BORDER_SUBTLE}; border: none;")
         esp_root.addWidget(esp_sep)
 
-        esp_tp_row = QHBoxLayout()
-        esp_tp_row.setContentsMargins(0, 2, 0, 0)
-        esp_tp_row.setSpacing(8)
-        act_lbl = QLabel("Aktionen")
-        act_lbl.setObjectName("paramLabel")
-        act_lbl.setFixedWidth(96)
-        esp_tp_row.addWidget(act_lbl)
+        tp_pair_row = QHBoxLayout()
+        tp_pair_row.setSpacing(8)
+        tp_grp_lbl = QLabel("Teleport")
+        tp_grp_lbl.setFixedWidth(52)
+        tp_grp_lbl.setStyleSheet(f"color: {INK_SECONDARY}; font-size: 11px; font-weight: 600; background: transparent;")
+        tp_pair_row.addWidget(tp_grp_lbl)
 
-        self._esp_tp_btn = QPushButton("Dinos zu mir teleportieren")
+        self._esp_tp_btn = QPushButton("Ausgewählte Dinos herteleportieren")
         self._esp_tp_btn.setObjectName("cheatsActionBtn")
         self._esp_tp_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._esp_tp_btn.setToolTip(
-            "Teleportiert alle aktuell im ESP ausgewählten (lebenden) Dinos 20 m vor dich."
-        )
+        self._esp_tp_btn.setToolTip("Teleportiert alle ausgewählten lebenden Dinos 20 m vor dich.")
         self._esp_tp_btn.clicked.connect(self._on_teleport_selected_dinos)
-        esp_tp_row.addWidget(self._esp_tp_btn)
+        tp_pair_row.addWidget(self._esp_tp_btn, stretch=1)
 
         self._esp_tp_hotkey_btn = QPushButton(self._hotkeys.get("esp_tp", "Ctrl+F12"))
         self._esp_tp_hotkey_btn.setObjectName("hotkeyBtn")
+        self._esp_tp_hotkey_btn.setFixedWidth(74)
         self._esp_tp_hotkey_btn.setProperty("listening", False)
         self._esp_tp_hotkey_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._esp_tp_hotkey_btn.setToolTip("Klicken, um Teleport-Hotkey zu ändern")
+        self._esp_tp_hotkey_btn.setToolTip("Hotkey für 'Dinos herteleportieren' ändern")
         self._esp_tp_hotkey_btn.clicked.connect(lambda: self._start_hotkey_capture("esp_tp"))
-        esp_tp_row.addWidget(self._esp_tp_hotkey_btn)
+        tp_pair_row.addWidget(self._esp_tp_hotkey_btn)
+        esp_root.addLayout(tp_pair_row)
 
-        self._esp_skin_picker_btn = QPushButton("🎨 Skin-Vorschau…")
+        skin_pair_row = QHBoxLayout()
+        skin_pair_row.setSpacing(8)
+        skin_grp_lbl = QLabel("Skins")
+        skin_grp_lbl.setFixedWidth(52)
+        skin_grp_lbl.setStyleSheet(f"color: {INK_SECONDARY}; font-size: 11px; font-weight: 600; background: transparent;")
+        skin_pair_row.addWidget(skin_grp_lbl)
+
+        self._esp_skin_picker_btn = QPushButton("Skin-Vorschau…")
         self._esp_skin_picker_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._esp_skin_picker_btn.setToolTip(
-            "Öffnet die 3D-Vorschau aller Dino-Varianten. Ein Klick setzt Variante & Geschlecht (♂/♀) automatisch."
-        )
+        self._esp_skin_picker_btn.setToolTip("Öffnet die 3D-Vorschau aller 22 Dino-Varianten.")
         self._esp_skin_picker_btn.setStyleSheet(
-            "QPushButton { background-color: #1B283B; color: #7DD3FC; border: 1px solid #38BDF8; "
-            "border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; }"
-            "QPushButton:hover { background-color: #243854; border-color: #7DD3FC; }"
+            f"QPushButton {{ background-color: {LIVE_SOFT}; color: {LIVE_HOVER}; border: 1px solid {LIVE_BORDER}; "
+            f"border-radius: {RADIUS_CONTROL}px; padding: 5px 12px; font-size: 11px; font-weight: 600; }}"
+            f"QPushButton:hover {{ border-color: {LIVE}; color: {INK_PRIMARY}; }}"
         )
         self._esp_skin_picker_btn.clicked.connect(self._on_open_skin_picker)
-        esp_tp_row.addWidget(self._esp_skin_picker_btn)
+        skin_pair_row.addWidget(self._esp_skin_picker_btn, stretch=1)
 
-        self._esp_make_special_btn = QPushButton("★ Alle zu Spezial machen")
+        self._esp_make_special_btn = QPushButton("Alle zu Spezial")
         self._esp_make_special_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._esp_make_special_btn.setToolTip(
-            "Wandelt alle ausgewählten normalen (lebenden) Dinos in seltene Spezial-Varianten (0/2) um. "
-            "Bei noch ungeladenen Dinos (>200m) lädt das Spiel beim Annähern/Teleportieren automatisch den seltenen Skin."
-        )
+        self._esp_make_special_btn.setToolTip("Wandelt ausgewählte normale Dinos in seltene Spezial-Varianten um.")
         self._esp_make_special_btn.setStyleSheet(
-            "QPushButton { background-color: #2A2315; color: #FBBF24; border: 1px solid #855A18; "
-            "border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; }"
-            "QPushButton:hover { background-color: #3B301B; border-color: #F59E0B; }"
+            f"QPushButton {{ background-color: {ACCENT_SOFT}; color: {ACCENT}; border: 1px solid {ACCENT_BORDER}; "
+            f"border-radius: {RADIUS_CONTROL}px; padding: 5px 12px; font-size: 11px; font-weight: 600; }}"
+            f"QPushButton:hover {{ border-color: {ACCENT}; }}"
         )
         self._esp_make_special_btn.clicked.connect(self._on_convert_selected_dinos_to_special)
-        esp_tp_row.addWidget(self._esp_make_special_btn)
-
-        esp_tp_row.addStretch(1)
-        esp_root.addLayout(esp_tp_row)
+        skin_pair_row.addWidget(self._esp_make_special_btn, stretch=1)
+        esp_root.addLayout(skin_pair_row)
 
         cards_layout.addWidget(self._esp_card)
 
-        # Live World & Weather Controls Section
-        world_sec = QLabel("WELT & WETTER (LIVE)")
-        world_sec.setObjectName("sectionHeader")
-        cards_layout.addWidget(world_sec)
-
+        # 2. Live World & Weather Panel (focused purely on Time & Weather)
         self._world_card = QFrame()
         self._world_card.setObjectName("cheatCard")
         self._world_card.setProperty("active", False)
         world_root = QVBoxLayout(self._world_card)
-        world_root.setContentsMargins(14, 10, 14, 10)
-        world_root.setSpacing(8)
+        world_root.setContentsMargins(14, 12, 14, 12)
+        world_root.setSpacing(9)
 
         world_top = QHBoxLayout()
         world_top.setSpacing(10)
         world_txt = QVBoxLayout()
         world_txt.setSpacing(1)
-        world_name = QLabel("Tageszeit & Wetter (Live im Spiel)")
+        world_name = QLabel("Live-Welt & Wetter")
         world_name.setObjectName("cheatName")
-        world_desc = QLabel(
-            "Ändert Uhrzeit und Wetterstärke (Sonne bis Sturm) direkt im laufenden Spiel."
-        )
+        world_desc = QLabel("Ändert Tageszeit und Sturmstärke direkt im laufenden Spiel.")
         world_desc.setObjectName("cheatDesc")
         world_txt.addWidget(world_name)
         world_txt.addWidget(world_desc)
@@ -942,7 +1076,6 @@ class CheatsView(QWidget):
         self._world_sync_btn = QPushButton("Werte lesen")
         self._world_sync_btn.setObjectName("cheatsActionBtn")
         self._world_sync_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._world_sync_btn.setToolTip("Liest aktuelle Uhrzeit & Wetterstärke aus dem Spiel.")
         self._world_sync_btn.clicked.connect(self._sync_live_world_env)
         world_top.addWidget(self._world_sync_btn)
         world_root.addLayout(world_top)
@@ -952,7 +1085,7 @@ class CheatsView(QWidget):
         tod_row.setSpacing(8)
         tod_lbl = QLabel("Tageszeit")
         tod_lbl.setObjectName("paramLabel")
-        tod_lbl.setFixedWidth(96)
+        tod_lbl.setFixedWidth(74)
         tod_row.addWidget(tod_lbl)
 
         self._live_time_slider = NoWheelSlider(Qt.Orientation.Horizontal)
@@ -965,6 +1098,7 @@ class CheatsView(QWidget):
         self._live_time_spin.setSingleStep(0.5)
         self._live_time_spin.setDecimals(2)
         self._live_time_spin.setSuffix(" Uhr")
+        self._live_time_spin.setFixedWidth(98)
         self._live_time_spin.setValue(12.0)
         tod_row.addWidget(self._live_time_spin)
 
@@ -986,14 +1120,8 @@ class CheatsView(QWidget):
         world_root.addLayout(tod_row)
 
         tod_presets = QHBoxLayout()
-        tod_presets.setContentsMargins(104, 0, 0, 0)
-        tod_presets.setSpacing(6)
-        for label, hrs in (
-            ("Morgen 06:00", 6.0),
-            ("Mittag 12:00", 12.0),
-            ("Abend 18:00", 18.0),
-            ("Nacht 00:00", 0.0),
-        ):
+        tod_presets.setSpacing(5)
+        for label, hrs in (("06:00", 6.0), ("12:00", 12.0), ("18:00", 18.0), ("00:00", 0.0)):
             btn = QPushButton(label)
             btn.setObjectName("cheatsActionBtn")
             btn.setStyleSheet("padding: 2px 8px; font-size: 10px;")
@@ -1002,7 +1130,6 @@ class CheatsView(QWidget):
             tod_presets.addWidget(btn)
 
         self._live_time_freeze_chk = QCheckBox("Zeit einfrieren")
-        self._live_time_freeze_chk.setStyleSheet("color: #CBD5E1; font-size: 11px; margin-left: 8px;")
         self._live_time_freeze_chk.toggled.connect(self._on_toggle_time_freeze)
         tod_presets.addWidget(self._live_time_freeze_chk)
         tod_presets.addStretch(1)
@@ -1011,9 +1138,9 @@ class CheatsView(QWidget):
         # Weather Severity row
         weather_row = QHBoxLayout()
         weather_row.setSpacing(8)
-        weather_lbl = QLabel("Wetterstärke")
+        weather_lbl = QLabel("Wetter")
         weather_lbl.setObjectName("paramLabel")
-        weather_lbl.setFixedWidth(96)
+        weather_lbl.setFixedWidth(74)
         weather_row.addWidget(weather_lbl)
 
         self._live_weather_slider = NoWheelSlider(Qt.Orientation.Horizontal)
@@ -1025,6 +1152,7 @@ class CheatsView(QWidget):
         self._live_weather_spin.setRange(0.0, 2.0)
         self._live_weather_spin.setSingleStep(0.1)
         self._live_weather_spin.setDecimals(2)
+        self._live_weather_spin.setFixedWidth(86)
         self._live_weather_spin.setValue(1.0)
         weather_row.addWidget(self._live_weather_spin)
 
@@ -1046,14 +1174,13 @@ class CheatsView(QWidget):
         world_root.addLayout(weather_row)
 
         weather_presets = QHBoxLayout()
-        weather_presets.setContentsMargins(104, 0, 0, 0)
-        weather_presets.setSpacing(6)
+        weather_presets.setSpacing(5)
         for label, sev in (
-            ("Klar / Sonnig (0.0)", 0.0),
-            ("Leicht (0.5)", 0.5),
-            ("Normal (1.0)", 1.0),
-            ("Regen (1.5)", 1.5),
-            ("Sturm (2.0)", 2.0),
+            ("Klar 0.0", 0.0),
+            ("Leicht 0.5", 0.5),
+            ("Normal 1.0", 1.0),
+            ("Regen 1.5", 1.5),
+            ("Sturm 2.0", 2.0),
         ):
             btn = QPushButton(label)
             btn.setObjectName("cheatsActionBtn")
@@ -1064,75 +1191,117 @@ class CheatsView(QWidget):
         weather_presets.addStretch(1)
         world_root.addLayout(weather_presets)
 
-        # Map Marker Teleport row
-        marker_tp_row = QHBoxLayout()
-        marker_tp_row.setContentsMargins(0, 4, 0, 0)
-        marker_tp_row.setSpacing(8)
-        marker_lbl = QLabel("Karten-Teleport")
-        marker_lbl.setObjectName("paramLabel")
-        marker_lbl.setFixedWidth(96)
-        marker_tp_row.addWidget(marker_lbl)
-
-        self._tp_marker_btn = QPushButton("Zum Karten-Marker teleportieren")
-        self._tp_marker_btn.setObjectName("cheatsActionBtn")
-        self._tp_marker_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._tp_marker_btn.setToolTip(
-            "Teleportiert dich direkt zu dem Punkt, den du auf der Karte (Tab / HunterMate) markiert hast."
-        )
-        self._tp_marker_btn.clicked.connect(self._on_teleport_to_marker)
-        marker_tp_row.addWidget(self._tp_marker_btn)
-
-        self._tp_marker_hotkey_btn = QPushButton(self._hotkeys.get("tp_marker", "Ctrl+T"))
-        self._tp_marker_hotkey_btn.setObjectName("hotkeyBtn")
-        self._tp_marker_hotkey_btn.setProperty("listening", False)
-        self._tp_marker_hotkey_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._tp_marker_hotkey_btn.setToolTip("Klicken, um Karten-Teleport-Hotkey zu ändern")
-        self._tp_marker_hotkey_btn.clicked.connect(lambda: self._start_hotkey_capture("tp_marker"))
-        marker_tp_row.addWidget(self._tp_marker_hotkey_btn)
-
-        self._reveal_map_btn = QPushButton("Karte komplett aufdecken")
-        self._reveal_map_btn.setObjectName("cheatsActionBtn")
-        self._reveal_map_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._reveal_map_btn.setToolTip(
-            "Entfernt den schwarzen Fog-of-War-Schleier komplett von der Karte (live im laufenden Spiel)."
-        )
-        self._reveal_map_btn.clicked.connect(self._on_reveal_full_map)
-        marker_tp_row.addWidget(self._reveal_map_btn)
-
-        marker_tp_row.addStretch(1)
-        world_root.addLayout(marker_tp_row)
-
         cards_layout.addWidget(self._world_card)
 
-        current_category: Optional[str] = None
-        for spec in CHEATS:
-            if spec.category != current_category:
-                current_category = spec.category
-                sec_lbl = QLabel(current_category.upper())
-                sec_lbl.setObjectName("sectionHeader")
-                cards_layout.addWidget(sec_lbl)
-            card = CheatCard(
-                spec=spec,
-                hotkey=self._hotkeys[spec.id],
-                param_values=self._param_values[spec.id],
-                on_toggle=self._on_toggle_cheat,
-                on_hotkey_click=self._start_hotkey_capture,
-                on_param_change=self._on_param_changed,
+        # 3. Dedicated Live Player Values Section (Tokens, Health, Rocks, Level, Survival Bonus)
+        self._live_stats_card = QFrame()
+        self._live_stats_card.setObjectName("cheatCard")
+        self._live_stats_card.setProperty("active", False)
+        ls_root = QVBoxLayout(self._live_stats_card)
+        ls_root.setContentsMargins(14, 12, 14, 12)
+        ls_root.setSpacing(9)
+
+        ls_top = QHBoxLayout()
+        ls_top.setSpacing(10)
+        ls_txt = QVBoxLayout()
+        ls_txt.setSpacing(1)
+        ls_name = QLabel("Live-Spielerwerte (RAM)")
+        ls_name.setObjectName("cheatName")
+        ls_desc = QLabel("Editiert Tokens, HP, Steine, Level & Survival-Bonus direkt im laufenden Spiel.")
+        ls_desc.setObjectName("cheatDesc")
+        ls_txt.addWidget(ls_name)
+        ls_txt.addWidget(ls_desc)
+        ls_top.addLayout(ls_txt, stretch=1)
+
+        self._live_stats_sync_btn = QPushButton("Werte lesen")
+        self._live_stats_sync_btn.setObjectName("cheatsActionBtn")
+        self._live_stats_sync_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._live_stats_sync_btn.clicked.connect(lambda: self._sync_live_player_stats(silent=False))
+        ls_top.addWidget(self._live_stats_sync_btn)
+        ls_root.addLayout(ls_top)
+
+        def _make_live_cell(label_text: str, editor: QWidget, quick_btn: QPushButton) -> QFrame:
+            cell = QFrame()
+            cell.setStyleSheet(
+                f"QFrame {{ background-color: {BG_INPUT}; border: 1px solid {BORDER_SUBTLE}; border-radius: {RADIUS_CONTROL}px; }}"
             )
-            self._cards[spec.id] = card
-            cards_layout.addWidget(card)
+            cl = QVBoxLayout(cell)
+            cl.setContentsMargins(8, 6, 8, 6)
+            cl.setSpacing(4)
+            lbl = QLabel(label_text)
+            lbl.setStyleSheet(f"color: {INK_SECONDARY}; font-size: 10px; font-weight: 500; border: none; background: transparent;")
+            cl.addWidget(lbl)
+            r = QHBoxLayout()
+            r.setSpacing(4)
+            r.addWidget(editor, 1)
+            quick_btn.setObjectName("cheatsActionBtn")
+            quick_btn.setStyleSheet("padding: 3px 6px; font-size: 10px;")
+            quick_btn.setFixedWidth(48)
+            quick_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            r.addWidget(quick_btn)
+            cl.addLayout(r)
+            return cell
 
+        ls_grid = QGridLayout()
+        ls_grid.setContentsMargins(0, 0, 0, 0)
+        ls_grid.setHorizontalSpacing(8)
+        ls_grid.setVerticalSpacing(8)
+        ls_grid.setColumnStretch(0, 1)
+        ls_grid.setColumnStretch(1, 1)
+
+        self._ls_tokens = QSpinBox()
+        self._ls_tokens.setRange(0, 99999999)
+        self._ls_tokens.valueChanged.connect(lambda v: self._apply_live_stat("tokens", v))
+        btn_tok = QPushButton("Max")
+        btn_tok.clicked.connect(lambda: self._ls_tokens.setValue(999999))
+        ls_grid.addWidget(_make_live_cell("Tokens (G)", self._ls_tokens, btn_tok), 0, 0)
+
+        self._ls_health = NoWheelDoubleSpinBox()
+        self._ls_health.setRange(1.0, 999999.0)
+        self._ls_health.setDecimals(1)
+        self._ls_health.setValue(3500.0)
+        self._ls_health.valueChanged.connect(lambda v: self._apply_live_stat("health", v))
+        btn_hp = QPushButton("3500")
+        btn_hp.clicked.connect(lambda: self._ls_health.setValue(3500.0))
+        ls_grid.addWidget(_make_live_cell("Gesundheit (HP)", self._ls_health, btn_hp), 0, 1)
+
+        self._ls_rocks = QSpinBox()
+        self._ls_rocks.setRange(0, 99999999)
+        self._ls_rocks.valueChanged.connect(lambda v: self._apply_live_stat("rocks", v))
+        btn_rk = QPushButton("999")
+        btn_rk.clicked.connect(lambda: self._ls_rocks.setValue(999))
+        ls_grid.addWidget(_make_live_cell("Steine", self._ls_rocks, btn_rk), 1, 0)
+
+        self._ls_level = QSpinBox()
+        self._ls_level.setRange(1, 999)
+        self._ls_level.setValue(50)
+        self._ls_level.valueChanged.connect(lambda v: self._apply_live_stat("level", v))
+        btn_lv = QPushButton("50")
+        btn_lv.clicked.connect(lambda: self._ls_level.setValue(50))
+        ls_grid.addWidget(_make_live_cell("Level", self._ls_level, btn_lv), 1, 1)
+
+        self._ls_survival = NoWheelDoubleSpinBox()
+        self._ls_survival.setRange(1.0, 20.0)
+        self._ls_survival.setSingleStep(0.25)
+        self._ls_survival.setDecimals(2)
+        self._ls_survival.setSuffix(" ×")
+        self._ls_survival.setValue(2.0)
+        self._ls_survival.valueChanged.connect(lambda v: self._apply_live_stat("survival", v))
+        btn_sv = QPushButton("2.0×")
+        btn_sv.clicked.connect(lambda: self._ls_survival.setValue(2.0))
+        ls_grid.addWidget(_make_live_cell("Survival-Bonus", self._ls_survival, btn_sv), 2, 0, 1, 2)
+
+        ls_root.addLayout(ls_grid)
+        cards_layout.addWidget(self._live_stats_card)
         cards_layout.addStretch(1)
-        scroll.setWidget(scroll_content)
-        main_layout.addWidget(scroll, stretch=1)
 
-        self._local_status_lbl = QLabel("Bereit. Starte thehunterprimal.exe, um Cheats zu aktivieren.")
-        self._local_status_lbl.setStyleSheet("font-size: 11px; color: #9AA0A6; padding: 2px 4px;")
-        main_layout.addWidget(self._local_status_lbl)
+        right_scroll.setWidget(right_content)
+        workspace.addWidget(right_scroll, stretch=10)
+        main_layout.addLayout(workspace, stretch=1)
 
     def _set_status(self, text: str, is_error: bool = False) -> None:
-        color = "#F87171" if is_error else "#9AA0A6"
-        self._local_status_lbl.setStyleSheet(f"font-size: 11px; color: {color}; padding: 2px 4px;")
+        color = DANGER if is_error else INK_MUTED
+        self._local_status_lbl.setStyleSheet(f"font-size: 11px; color: {color}; background: transparent;")
         self._local_status_lbl.setText(text)
         self.status_message.emit(text, 4000)
 
@@ -1172,6 +1341,7 @@ class CheatsView(QWidget):
             self._proc = proc
             self._update_proc_badge(connected=True, pid=pid)
             self._sync_live_world_env(silent=True)
+            self._sync_live_player_stats(silent=True)
             self._set_status(f"Cheats bereit: Verbunden mit {TARGET_EXE} (PID {pid}).")
         except MemoryError as exc:
             self._update_proc_badge(connected=False)
@@ -1179,16 +1349,16 @@ class CheatsView(QWidget):
 
     def _update_proc_badge(self, connected: bool, pid: int = 0) -> None:
         if connected:
-            self._proc_badge.setText(f"● Verbunden (PID: {pid})")
+            self._proc_badge.setText(f"Verbunden · PID {pid}")
             self._proc_badge.setStyleSheet(
-                "background-color: #0F2922; color: #34D399; border: 1px solid #10B981; "
-                "border-radius: 12px; padding: 5px 12px; font-size: 12px; font-weight: 600;"
+                f"background-color: {LIVE_SOFT}; color: {LIVE_HOVER}; border: 1px solid {LIVE_BORDER}; "
+                f"border-radius: {RADIUS_CONTROL}px; padding: 3px 10px; font-family: {FONT_MONO}; font-size: 11px;"
             )
         else:
-            self._proc_badge.setText("● Warte auf Spiel...")
+            self._proc_badge.setText("Warte auf thehunterprimal.exe")
             self._proc_badge.setStyleSheet(
-                "background-color: #1F2430; color: #FBBF24; border: 1px solid #374151; "
-                "border-radius: 12px; padding: 5px 12px; font-size: 12px; font-weight: 600;"
+                f"background-color: {ACCENT_SOFT}; color: {ACCENT}; border: 1px solid {ACCENT_BORDER}; "
+                f"border-radius: {RADIUS_CONTROL}px; padding: 3px 10px; font-family: {FONT_MONO}; font-size: 11px;"
             )
 
     def _on_global_hotkey(self, cheat_id: str) -> None:
@@ -1269,6 +1439,59 @@ class CheatsView(QWidget):
             species_filters=self._esp_species_filters,
         )
         self._save_config()
+
+    def _sync_live_player_stats(self, silent: bool = False) -> None:
+        if self._proc is None or not self._proc.is_alive():
+            if not silent:
+                self._set_status("Spiel nicht verbunden (thehunterprimal.exe).", is_error=True)
+            return
+        stats = read_live_player_stats(self._proc)
+        if stats is None:
+            if not silent:
+                self._set_status("Live-Spielerwerte noch nicht im RAM (im Spiel spawnen).", is_error=True)
+            return
+        for w in (
+            self._ls_tokens,
+            self._ls_health,
+            self._ls_rocks,
+            self._ls_level,
+            self._ls_survival,
+        ):
+            w.blockSignals(True)
+        self._ls_tokens.setValue(max(0, stats.tokens))
+        self._ls_health.setValue(max(1.0, stats.health))
+        self._ls_rocks.setValue(max(0, stats.rocks))
+        self._ls_level.setValue(max(1, stats.level))
+        self._ls_survival.setValue(max(1.0, min(20.0, stats.survival_bonus)))
+        for w in (
+            self._ls_tokens,
+            self._ls_health,
+            self._ls_rocks,
+            self._ls_level,
+            self._ls_survival,
+        ):
+            w.blockSignals(False)
+        if not silent:
+            self._set_status(
+                f"Live-Werte geladen: {stats.tokens} Tokens | {stats.health:.0f} HP | {stats.rocks} Steine | Lv.{stats.level}"
+            )
+
+    def _apply_live_stat(self, key: str, value) -> None:
+        if self._proc is None or not self._proc.is_alive():
+            return
+        try:
+            if key == "tokens":
+                write_live_tokens(self._proc, int(value))
+            elif key == "health":
+                write_live_health(self._proc, float(value))
+            elif key == "rocks":
+                write_live_rocks(self._proc, int(value))
+            elif key == "level":
+                write_live_level(self._proc, int(value))
+            elif key == "survival":
+                write_live_survival_bonus(self._proc, float(value))
+        except Exception as exc:
+            self._set_status(f"Live-Wert '{key}' konnte nicht geschrieben werden: {exc}", is_error=True)
 
     def _sync_live_world_env(self, silent: bool = False) -> None:
         if self._proc is None or not self._proc.is_alive():

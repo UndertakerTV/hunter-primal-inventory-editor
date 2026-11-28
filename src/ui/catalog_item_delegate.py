@@ -44,19 +44,18 @@ class CatalogItemDelegate(QStyledItemDelegate):
         is_selected = bool(option.state & QStyle.StateFlag.State_Selected)
         is_hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
 
-        # 1. Tile Container Background & Border (#161B22 / #1A1F26 with #2B313C)
-        # Hover effect: subtle cyan glow (#38BDF8) and slightly brightened background (#22272E)
+        # 1. Tile Container Background & Border (Hallmark Console Basalt + Field Amber)
         if is_selected:
-            bg_color = QColor("#1E2A38")
-            border_color = QColor("#38BDF8")
+            bg_color = QColor("#292216")
+            border_color = QColor("#DFA03A")
             border_width = 1.5
         elif is_hovered:
-            bg_color = QColor("#22272E")
-            border_color = QColor("#38BDF8")
+            bg_color = QColor("#212529")
+            border_color = QColor("#DFA03A")
             border_width = 1.5
         else:
-            bg_color = QColor("#161B22")
-            border_color = QColor("#2B313C")
+            bg_color = QColor("#181B1E")
+            border_color = QColor("#2F353C")
             border_width = 1.0
 
         card_rect = rect.adjusted(1, 1, -1, -1)
@@ -72,8 +71,8 @@ class CatalogItemDelegate(QStyledItemDelegate):
         img_box = QRect(box_x, box_y, box_w, box_h)
 
         # Inset image background
-        inset_bg = QColor("#0F1318") if is_hovered else QColor("#0D1117")
-        inset_border = QColor("#2A3340") if is_hovered else QColor("#21262D")
+        inset_bg = QColor("#14171A") if is_hovered else QColor("#111315")
+        inset_border = QColor("#3A4048") if is_hovered else QColor("#24292F")
         painter.setBrush(QBrush(inset_bg))
         painter.setPen(QPen(inset_border, 1.0))
         painter.drawRoundedRect(img_box, 4, 4)
@@ -119,9 +118,9 @@ class CatalogItemDelegate(QStyledItemDelegate):
         badge_y = card_rect.bottom() - badge_h - 5
         badge_rect = QRect(badge_x, badge_y, badge_w, badge_h)
 
-        badge_bg = QColor("#2A3342") if is_hovered else QColor("#1B2028")
-        badge_border = QColor("#38BDF8") if is_hovered else QColor("#2D3540")
-        badge_text_color = QColor("#38BDF8") if is_hovered else QColor("#8B949E")
+        badge_bg = QColor("#292216") if (is_hovered or is_selected) else QColor("#14171A")
+        badge_border = QColor("#DFA03A") if (is_hovered or is_selected) else QColor("#2F353C")
+        badge_text_color = QColor("#DFA03A") if (is_hovered or is_selected) else QColor("#6E7882")
 
         painter.setBrush(QBrush(badge_bg))
         painter.setPen(QPen(badge_border, 1.0))

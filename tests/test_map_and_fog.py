@@ -112,10 +112,10 @@ def test_map_and_spawn_point_feature():
     win.show()
     app.processEvents()
 
-    # Check navigation tabs
+    # Check navigation tabs (4 unified tabs)
     assert hasattr(win, "btn_nav_map")
     assert win.btn_nav_map in win.nav_button_group.buttons()
-    assert len(win.nav_button_group.buttons()) == 5
+    assert len(win.nav_button_group.buttons()) == 4
 
     # Switch to Map page via navigation (now page 1)
     win._switch_page("map")
@@ -210,11 +210,8 @@ def test_fog_of_war_feature():
     pw_view = win.player_world_view
     map_view = win.map_view
 
-    # Verify fog controls are removed from card_world (clean UI)
-    assert not hasattr(pw_view.card_world, "btn_reveal_island")
-    assert not hasattr(pw_view.card_world, "btn_reveal_box")
-    assert not hasattr(pw_view.card_world, "btn_reset_fog")
-    assert not hasattr(pw_view.card_world, "lbl_fog_status")
+    # Verify world/fog controls are completely removed from Profile page (clean UI)
+    assert not hasattr(pw_view, "card_world")
 
     # Verify buttons and overlay item in MapView
     assert hasattr(map_view, "btn_fog_island")

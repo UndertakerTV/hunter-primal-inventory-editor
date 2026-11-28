@@ -20,6 +20,7 @@ class MapScene(QGraphicsScene):
     camp_clicked = pyqtSignal(dict)
     camp_context_menu = pyqtSignal(dict, object)       # (camp_dict, QPoint global_pos)
     chest_clicked = pyqtSignal(object, object)         # (ChestEntry, QPoint global_pos)
+    dino_clicked = pyqtSignal(object, object)          # (DinoEntry, QPoint global_pos)
     live_teleport_requested = pyqtSignal(float, float, str)
     live_dino_context_menu = pyqtSignal(object, object)  # (DinoEntry, QPoint global_pos)
 
@@ -100,6 +101,10 @@ class MapScene(QGraphicsScene):
     def mousePressEvent(self, event):
         if event.button() == event.button().LeftButton:
             item = self.itemAt(event.scenePos(), self.views()[0].transform() if self.views() else None)
+            if isinstance(item, LiveDinoMarkerItem):
+                self.dino_clicked.emit(item.dino, event.screenPos())
+                event.accept()
+                return
             if isinstance(item, LiveChestMarkerItem):
                 self.chest_clicked.emit(item.chest, event.screenPos())
                 event.accept()

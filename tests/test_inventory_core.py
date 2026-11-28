@@ -355,7 +355,8 @@ def test_clothing_sets_feature():
     from PyQt6.QtGui import QImage, QPainter
 
     outfit_menu = OutfitMenu(active_set="XenoCorps", parent=win)
-    assert len(outfit_menu.actions()) >= 10, f"Expected visual outfit menu actions, got {len(outfit_menu.actions())}"
+    assert len(outfit_menu.actions()) >= 5, f"Expected visual outfit menu actions, got {len(outfit_menu.actions())}"
+    assert len(outfit_menu.findChildren(OutfitRowWidget)) == len(CLOTHING_SETS)
 
     sample_row = OutfitRowWidget("Settler Gear", CLOTHING_SETS["Settler Gear"], is_active=False)
     icons = sample_row.findChildren(OutfitItemIcon)

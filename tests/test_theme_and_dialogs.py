@@ -38,22 +38,33 @@ from src.utils.window_utils import (
 )
 
 
+from src.theme import (
+    ACCENT,
+    ACCENT_INK,
+    BG_ELEVATED,
+    BG_GROUND,
+    BG_INPUT,
+    BG_SURFACE,
+    INK_PRIMARY,
+)
+
+
 def test_dark_palette_roles(qapp):
-    """Verify that get_dark_palette returns all color roles with exact expected hex values."""
+    """Verify that get_dark_palette returns all color roles matching central Console theme tokens."""
     palette = get_dark_palette()
 
     expected_colors = {
-        QPalette.ColorRole.Window: "#12151A",
-        QPalette.ColorRole.WindowText: "#E0E6ED",
-        QPalette.ColorRole.Base: "#1A1F26",
-        QPalette.ColorRole.AlternateBase: "#222831",
-        QPalette.ColorRole.ToolTipBase: "#1A1F26",
-        QPalette.ColorRole.ToolTipText: "#E0E6ED",
-        QPalette.ColorRole.Text: "#E0E6ED",
-        QPalette.ColorRole.Button: "#2B313C",
-        QPalette.ColorRole.ButtonText: "#FFFFFF",
-        QPalette.ColorRole.Highlight: "#2ECC71",
-        QPalette.ColorRole.HighlightedText: "#FFFFFF",
+        QPalette.ColorRole.Window: BG_GROUND,
+        QPalette.ColorRole.WindowText: INK_PRIMARY,
+        QPalette.ColorRole.Base: BG_INPUT,
+        QPalette.ColorRole.AlternateBase: BG_SURFACE,
+        QPalette.ColorRole.ToolTipBase: BG_SURFACE,
+        QPalette.ColorRole.ToolTipText: INK_PRIMARY,
+        QPalette.ColorRole.Text: INK_PRIMARY,
+        QPalette.ColorRole.Button: BG_ELEVATED,
+        QPalette.ColorRole.ButtonText: INK_PRIMARY,
+        QPalette.ColorRole.Highlight: ACCENT,
+        QPalette.ColorRole.HighlightedText: ACCENT_INK,
     }
 
     for role, hex_val in expected_colors.items():
@@ -123,25 +134,25 @@ def test_qmessagebox_rendered_theme(qapp):
     img = pix.toImage()
     # Check top-left background color
     bg_color = img.pixelColor(10, 10).name().upper()
-    assert bg_color == "#12151A", f"Expected QMessageBox background #12151A, got {bg_color}"
+    assert bg_color == BG_GROUND.upper(), f"Expected QMessageBox background {BG_GROUND}, got {bg_color}"
 
     # Check button styling (sample padding area away from text label)
     btn = box.findChild(QPushButton)
     assert btn is not None
     btn_img = btn.grab().toImage()
     btn_bg = btn_img.pixelColor(6, 6).name().upper()
-    assert btn_bg == "#2B313C", f"Expected QMessageBox button background #2B313C, got {btn_bg}"
+    assert btn_bg == BG_ELEVATED.upper(), f"Expected QMessageBox button background {BG_ELEVATED}, got {btn_bg}"
 
     # Check button text color
     btn_text_color = btn.palette().color(QPalette.ColorRole.ButtonText).name().upper()
-    assert btn_text_color == "#FFFFFF", f"Expected button text color #FFFFFF, got {btn_text_color}"
+    assert btn_text_color == INK_PRIMARY.upper(), f"Expected button text color {INK_PRIMARY}, got {btn_text_color}"
 
     # Check label text color
     labels = box.findChildren(QLabel)
     for lbl in labels:
         if lbl.text():
             lbl_color = lbl.palette().color(QPalette.ColorRole.WindowText).name().upper()
-            assert lbl_color == "#E0E6ED", f"Expected label color #E0E6ED, got {lbl_color}"
+            assert lbl_color == INK_PRIMARY.upper(), f"Expected label color {INK_PRIMARY}, got {lbl_color}"
 
     box.close()
 
@@ -158,20 +169,20 @@ def test_qinputdialog_rendered_theme(qapp):
     pix = dlg.grab()
     img = pix.toImage()
     bg_color = img.pixelColor(10, 10).name().upper()
-    assert bg_color == "#12151A", f"Expected QInputDialog background #12151A, got {bg_color}"
+    assert bg_color == BG_GROUND.upper(), f"Expected QInputDialog background {BG_GROUND}, got {bg_color}"
 
     line_edit = dlg.findChild(QLineEdit)
     assert line_edit is not None
     le_img = line_edit.grab().toImage()
     le_bg = le_img.pixelColor(6, 6).name().upper()
-    assert le_bg == "#1A1F26", f"Expected QLineEdit background #1A1F26, got {le_bg}"
+    assert le_bg == BG_INPUT.upper(), f"Expected QLineEdit background {BG_INPUT}, got {le_bg}"
 
     # Check label text color
     labels = dlg.findChildren(QLabel)
     for lbl in labels:
         if lbl.text():
             lbl_color = lbl.palette().color(QPalette.ColorRole.WindowText).name().upper()
-            assert lbl_color == "#E0E6ED", f"Expected label color #E0E6ED, got {lbl_color}"
+            assert lbl_color == INK_PRIMARY.upper(), f"Expected label color {INK_PRIMARY}, got {lbl_color}"
 
     dlg.close()
 

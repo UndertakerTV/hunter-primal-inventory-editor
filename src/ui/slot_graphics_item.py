@@ -102,22 +102,18 @@ class SlotGraphicsItem(QGraphicsRectItem):
             self._paint_backpack_slot(painter, rect)
             return
 
-        # 1. Background & Border
+        # 1. Background & Border (Hallmark Console Basalt + Field Amber / Sage / Crimson)
         if self.is_valid_drop:
-            # Glowing neon lime green
-            bg_brush = QBrush(QColor(46, 204, 113, 50))
-            border_pen = QPen(QColor(46, 204, 113, 240), 2.0)
+            bg_brush = QBrush(QColor(108, 166, 114, 48))
+            border_pen = QPen(QColor(108, 166, 114, 235), 2.0)
         elif self.is_invalid_drop:
-            # Glowing neon red
-            bg_brush = QBrush(QColor(231, 76, 60, 50))
-            border_pen = QPen(QColor(231, 76, 60, 240), 2.0)
+            bg_brush = QBrush(QColor(201, 84, 84, 48))
+            border_pen = QPen(QColor(201, 84, 84, 235), 2.0)
         elif self.is_hovered:
-            # Tactical blue hover
-            bg_brush = QBrush(QColor(93, 173, 226, 35))
-            border_pen = QPen(QColor(93, 173, 226, 200), 1.5)
+            bg_brush = QBrush(QColor(223, 160, 58, 34))
+            border_pen = QPen(QColor(223, 160, 58, 210), 1.5)
         else:
-            # Tactical dark theme (#1b1e23, border #353a42)
-            bg_brush = QBrush(QColor(27, 30, 35, 235))
+            bg_brush = QBrush(QColor(24, 27, 30, 238))
             border_pen = QPen(QColor(53, 58, 66, 220), 1.2)
 
         painter.setBrush(bg_brush)

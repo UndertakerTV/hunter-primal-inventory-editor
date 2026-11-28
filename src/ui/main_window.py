@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QHBoxLayout,
+    QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -51,44 +52,19 @@ from .map_view import MapView
 from .navigation_bar import NavigationBar
 from .outfit_menu import OutfitMenu, OutfitRowWidget
 from .player_world_view import PlayerWorldSettingsView
+from .theme import (
+    ACCENT,
+    BG_ELEVATED,
+    BG_SURFACE,
+    BORDER_DEFAULT,
+    BORDER_STRONG,
+    FONT_UI,
+    INK_PRIMARY,
+    INK_SECONDARY,
+    build_main_stylesheet,
+)
 
-DARK_STYLESHEET = """
-QMainWindow { background-color: #12151A; }
-QMenuBar { background-color: #181C22; color: #D8DEE9; border-bottom: 1px solid #2B313C; font-family: 'Segoe UI'; }
-QMenuBar::item:selected { background-color: #2E3440; color: #88C0D0; }
-QMenu { background-color: #1E2228; color: #ECEFF4; border: 1px solid #434C5E; }
-QMenu::item:selected { background-color: #3B4252; color: #88C0D0; }
-QToolBar { background-color: #181C22; border-bottom: 1px solid #2B313C; spacing: 6px; padding: 3px; }
-QStatusBar { background-color: #14171D; color: #9AA0A6; border-top: 1px solid #252A33; font-size: 11px; }
-QLabel { color: #D8DEE9; }
-QSpinBox, QDoubleSpinBox { background-color: #1F242C; color: #ECEFF4; border: 1px solid #3B4252; border-radius: 2px; padding: 2px 5px; font-family: 'Consolas'; }
-QPushButton { background-color: #252B35; color: #D8DEE9; border: 1px solid #3B4252; border-radius: 3px; padding: 4px 10px; font-family: 'Segoe UI'; }
-QPushButton:hover { background-color: #2E3642; border-color: #4C566A; }
-QPushButton:checked { background-color: #5A2020; color: #FF8080; border: 1px solid #C0392B; }
-
-/* Dialog & Message Box Styles */
-QMessageBox, QDialog {
-    background-color: #12151A;
-    color: #E0E6ED;
-}
-QMessageBox QLabel, QDialog QLabel {
-    color: #E0E6ED;
-}
-QMessageBox QPushButton, QDialog QPushButton {
-    background-color: #2B313C;
-    color: #FFFFFF;
-    border: 1px solid #35495E;
-    border-radius: 4px;
-    padding: 6px 16px;
-    min-width: 70px;
-}
-QMessageBox QPushButton:hover, QDialog QPushButton:hover {
-    background-color: #35495E;
-}
-QMessageBox QPushButton:pressed, QDialog QPushButton:pressed {
-    background-color: #1E232B;
-}
-"""
+DARK_STYLESHEET = build_main_stylesheet()
 
 
 class MainWindow(QMainWindow):
@@ -128,6 +104,38 @@ class MainWindow(QMainWindow):
         self._live_sync_timer.timeout.connect(self._poll_live_inventory)
         self._live_sync_timer.start()
 
+        # Non-blocking floating toast notification for Save feedback (no modal popup)
+        self._toast_label = QLabel(self)
+        self._toast_label.setVisible(False)
+        self._toast_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._toast_timer = QTimer(self)
+        self._toast_timer.setSingleShot(True)
+        self._toast_timer.timeout.connect(self._toast_label.hide)
+
+    def _show_toast(self, message: str, accent: str = "live", duration_ms: int = 2800):
+        """Show a non-blocking toast banner in the bottom-right corner of the window."""
+        from ..theme import ACCENT, ACCENT_BORDER, ACCENT_SOFT, INK_PRIMARY, LIVE_BORDER, LIVE_HOVER, LIVE_SOFT, OK, OK_BORDER, OK_SOFT
+
+        if accent == "ok":
+            bg, fg, bd = OK_SOFT, OK, OK_BORDER
+        elif accent == "amber":
+            bg, fg, bd = ACCENT_SOFT, ACCENT, ACCENT_BORDER
+        else:
+            bg, fg, bd = LIVE_SOFT, LIVE_HOVER, LIVE_BORDER
+
+        self._toast_label.setText(message)
+        self._toast_label.setStyleSheet(
+            f"background-color: {bg}; color: {fg}; border: 1px solid {bd};"
+            f"border-radius: 5px; padding: 8px 14px; font-family: 'Segoe UI'; font-size: 12px; font-weight: 600;"
+        )
+        self._toast_label.adjustSize()
+        x = max(16, self.width() - self._toast_label.width() - 20)
+        y = max(54, self.height() - self._toast_label.height() - 34)
+        self._toast_label.move(x, y)
+        self._toast_label.raise_()
+        self._toast_label.show()
+        self._toast_timer.start(duration_ms)
+
     def _resolve_initial_savegame(self) -> Path | None:
         """
         Locate the savegame to load on startup:
@@ -158,24 +166,26 @@ class MainWindow(QMainWindow):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        # Top Navigation Bar
+        # Top Navigation Bar (4 tabs + context-aware inventory actions + status)
         self.nav_bar = NavigationBar(self)
         self.nav_bar.page_switch_requested.connect(self._switch_page)
         self.nav_bar.presets_menu_requested.connect(self._show_header_presets_menu)
         self.nav_bar.clear_inventory_requested.connect(self._clear_entire_inventory)
+        self.nav_bar.save_requested.connect(self._save_file)
         main_layout.addWidget(self.nav_bar)
 
         # Direct button references for backwards-compatibility
         self.nav_button_group = self.nav_bar.nav_button_group
         self.btn_nav_inventory = self.nav_bar.btn_nav_inventory
-        self.btn_nav_character = self.nav_bar.btn_nav_character
         self.btn_nav_map = self.nav_bar.btn_nav_map
-        self.btn_nav_player_world = self.nav_bar.btn_nav_player_world
+        self.btn_nav_profile = self.nav_bar.btn_nav_profile
+        self.btn_nav_character = self.nav_bar.btn_nav_profile
+        self.btn_nav_player_world = self.nav_bar.btn_nav_profile
         self.btn_nav_cheats = self.nav_bar.btn_nav_cheats
         self.btn_presets = self.nav_bar.btn_presets
         self.btn_clear_inventory = self.nav_bar.btn_clear_inventory
 
-        # Stacked Pages
+        # Stacked Pages (4 tabs: Inventory, Map, Profile, Live-Cheats)
         self.stack = QStackedWidget(self)
 
         # Page 0: Inventory
@@ -192,20 +202,20 @@ class MainWindow(QMainWindow):
         self.btn_edge_toggle.setChecked(False)
         self.btn_edge_toggle.setToolTip("Item-Katalog ein-/ausblenden (F2)")
         self.btn_edge_toggle.clicked.connect(self._toggle_catalog)
-        self.btn_edge_toggle.setStyleSheet("""
-            QPushButton {
-                background-color: #171B22;
-                color: #8C9BB0;
+        self.btn_edge_toggle.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {BG_SURFACE};
+                color: {INK_SECONDARY};
                 border: none;
-                border-left: 1px solid #282E3A;
+                border-left: 1px solid {BORDER_DEFAULT};
                 border-radius: 0px;
-                font-family: 'Segoe UI';
-                font-weight: bold;
+                font-family: {FONT_UI};
+                font-weight: 600;
                 font-size: 10px;
                 padding: 0px;
-            }
-            QPushButton:hover { background-color: #242C38; color: #5DADE2; }
-            QPushButton:checked { background-color: #1F2836; color: #5DADE2; border-left: 1px solid #3A4B62; }
+            }}
+            QPushButton:hover {{ background-color: {BG_ELEVATED}; color: {ACCENT}; }}
+            QPushButton:checked {{ background-color: {BG_ELEVATED}; color: {ACCENT}; border-left: 2px solid {ACCENT}; }}
         """)
         inv_layout.addWidget(self.btn_edge_toggle)
         self.btn_toggle_catalog = self.btn_edge_toggle
@@ -225,31 +235,30 @@ class MainWindow(QMainWindow):
         self.map_view.reset_fog_requested.connect(self._on_map_reset_fog)
         self.stack.addWidget(self.map_view)
 
-        # Page 2: Character
-        self.character_view = CharacterSelectView(self.inventory_manager, self)
-        self.stack.addWidget(self.character_view)
-
-        # Page 3: Player & World Settings
+        # Page 2: Unified Profile (Character + Player Attributes + Blueprints + Savegame)
         self.player_world_view = PlayerWorldSettingsView(self.inventory_manager, self)
+        self.profile_view = self.player_world_view
+        self.character_view = self.player_world_view.character_view
         self.player_world_view.data_changed.connect(self._on_player_world_data_changed)
         self.stack.addWidget(self.player_world_view)
 
-        # Page 4: Live-Cheats (AOB-Trainer)
+        # Page 3: Live-Cheats (AOB-Trainer)
         self.cheats_view = CheatsView(self)
         self.cheats_view.status_message.connect(self.statusBar().showMessage)
         self.map_view.set_proc_provider(lambda: self.cheats_view._proc)
         self.map_view.status_message.connect(self.statusBar().showMessage)
+        self.player_world_view.set_proc_provider(lambda: self.cheats_view._proc)
+        self.player_world_view.status_message.connect(self.statusBar().showMessage)
         self.stack.addWidget(self.cheats_view)
 
         main_layout.addWidget(self.stack, 1)
 
-        # Keyboard shortcuts
+        # Keyboard shortcuts (4 tabs)
         shortcuts = [
             ("Ctrl+1", "inventory"),
             ("Ctrl+2", "map"),
-            ("Ctrl+3", "character"),
-            ("Ctrl+4", "player_world"),
-            ("Ctrl+5", "cheats"),
+            ("Ctrl+3", "profile"),
+            ("Ctrl+4", "cheats"),
         ]
         for key, page in shortcuts:
             act = QAction(self)
@@ -349,19 +358,24 @@ class MainWindow(QMainWindow):
         self.player_world_view.data_changed.connect(self._on_player_world_data_changed)
 
     def _switch_page(self, page_name: str):
-        mapping = {"inventory": 0, "map": 1, "character": 2, "player_world": 3, "cheats": 4}
+        mapping = {
+            "inventory": 0,
+            "map": 1,
+            "profile": 2,
+            "character": 2,
+            "player_world": 2,
+            "cheats": 3,
+        }
         idx = mapping.get(page_name, 0)
         self.stack.setCurrentIndex(idx)
         self.nav_bar.set_active_page(page_name)
 
-        if page_name == "inventory":
+        if idx == 0:
             self.view.fit_scene_in_view()
             self.scene.update_doll()
-        elif page_name == "character":
-            self.character_view.update_selection_from_manager()
-        elif page_name == "map":
+        elif idx == 1:
             self.map_view.fit_island_in_view()
-        elif page_name == "player_world":
+        elif idx == 2:
             self.player_world_view.update_view_from_manager()
 
     def _on_camp_preview(self, camp: dict):
@@ -462,9 +476,11 @@ class MainWindow(QMainWindow):
             self.setWindowTitle(
                 f"theHunter: Primal - Savegame Inventory Editor - [LIVE: theHunterPrimal.exe{mod}]"
             )
+            self.nav_bar.set_connection_status(True, "thehunterprimal.exe", self.inventory_manager.is_modified)
             return
         filename = self.inventory_manager.current_filepath.name if self.inventory_manager.current_filepath else "Unbenannt"
         self.setWindowTitle(f"theHunter: Primal - Savegame Inventory Editor - [{filename}{mod}]")
+        self.nav_bar.set_connection_status(False, filename, self.inventory_manager.is_modified)
 
     def _update_header_stats(self):
         self.player_world_view.update_view_from_manager()
@@ -588,11 +604,7 @@ class MainWindow(QMainWindow):
                         f"(+{added} neu, -{removed} entfernt, {moved} verschoben, {updated} geändert)"
                     )
                     self.statusBar().showMessage(f"✓ {msg}", 6000)
-                    QMessageBox.information(
-                        self,
-                        "Im Spiel aktualisiert",
-                        f"Das Inventar wurde direkt im laufenden Spiel übernommen!\n\n{msg}",
-                    )
+                    self._show_toast(f"✓ {msg}", accent="live", duration_ms=3000)
                 except Exception as e:
                     QMessageBox.critical(
                         self,
@@ -610,13 +622,8 @@ class MainWindow(QMainWindow):
             saved_path = self.inventory_manager.save_file()
             self._update_header_stats()
             self._update_title()
-            self.statusBar().showMessage(f"✓ Erfolgreich gespeichert: {saved_path} (Backup erstellt)", 5000)
-            QMessageBox.information(
-                self,
-                "Gespeichert",
-                f"Inventar erfolgreich in Savegame gespeichert!\n\nDatei: {saved_path}\n"
-                f"Ein automatisches Sicherheits-Backup (.bak_...) wurde erstellt."
-            )
+            self.statusBar().showMessage(f"✓ Gespeichert: {saved_path} (Backup erstellt)", 5000)
+            self._show_toast(f"✓ Gespeichert: {saved_path.name} (Backup erstellt)", accent="ok", duration_ms=2800)
         except Exception as e:
             QMessageBox.critical(self, "Fehler beim Speichern", f"Fehler beim Speichern:\n{e}")
 

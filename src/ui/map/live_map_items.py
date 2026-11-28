@@ -67,7 +67,8 @@ class LiveDinoMarkerItem(QGraphicsItem):
             f"{gender_txt} | {hp_txt}<br>"
             f"Entfernung: <b>{int(round(dino.distance))} m</b><br>"
             f"X: {dino.x:+.0f} | Z: {dino.z:+.0f}<br>"
-            f"<span style='color:#34D399;'>Doppelklick: Hierhin teleportieren</span>"
+            f"<span style='color:#DFA03A;'>Linksklick: 3D-Variante & Teleport</span><br>"
+            f"<span style='color:#72BABA;'>Doppelklick: Sofort teleportieren</span>"
         )
 
     def boundingRect(self) -> QRectF:

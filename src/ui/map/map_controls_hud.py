@@ -15,43 +15,54 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-SPAWN_BTN_DEFAULT_STYLE = """
-    QPushButton {
-        background-color: #D32F2F;
-        color: #FFFFFF;
-        border: 1px solid #E53935;
-        border-radius: 5px;
-        padding: 8px 18px;
+from ..theme import (
+    ACCENT,
+    ACCENT_HOVER,
+    ACCENT_INK,
+    BG_ELEVATED,
+    BORDER_SUBTLE,
+    INK_MUTED,
+    OK,
+    OK_BORDER,
+    OK_SOFT,
+    RADIUS_CONTROL,
+)
+
+SPAWN_BTN_DEFAULT_STYLE = f"""
+    QPushButton {{
+        background-color: {ACCENT};
+        color: {ACCENT_INK};
+        border: 1px solid {ACCENT};
+        border-radius: {RADIUS_CONTROL}px;
+        padding: 7px 16px;
         font-size: 12px;
-        font-weight: bold;
-        letter-spacing: 0.5px;
-    }
-    QPushButton:hover {
-        background-color: #F44336;
-        border-color: #FF5252;
-    }
-    QPushButton:disabled {
-        background-color: #2A303A;
-        color: #556070;
-        border-color: #384250;
-    }
+        font-weight: 600;
+    }}
+    QPushButton:hover {{
+        background-color: {ACCENT_HOVER};
+        border-color: {ACCENT_HOVER};
+    }}
+    QPushButton:disabled {{
+        background-color: {BG_ELEVATED};
+        color: {INK_MUTED};
+        border-color: {BORDER_SUBTLE};
+    }}
 """
 
-SPAWN_BTN_SUCCESS_STYLE = """
-    QPushButton {
-        background-color: #2E7D32;
-        color: #FFFFFF;
-        border: 1px solid #4CAF50;
-        border-radius: 5px;
-        padding: 8px 18px;
+SPAWN_BTN_SUCCESS_STYLE = f"""
+    QPushButton {{
+        background-color: {OK_SOFT};
+        color: {OK};
+        border: 1px solid {OK_BORDER};
+        border-radius: {RADIUS_CONTROL}px;
+        padding: 7px 16px;
         font-size: 12px;
-        font-weight: bold;
-        letter-spacing: 0.5px;
-    }
-    QPushButton:hover {
-        background-color: #388E3C;
-        border-color: #66BB6A;
-    }
+        font-weight: 600;
+    }}
+    QPushButton:hover {{
+        background-color: #203324;
+        border-color: {OK};
+    }}
 """
 
 

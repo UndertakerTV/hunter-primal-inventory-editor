@@ -1,199 +1,153 @@
 """
-Capture screenshots of all 4 pages and sub-views of theHunter: Primal Inventory Editor.
+Capture fresh screenshots of all 4 pages and key sub-views of theHunter: Primal Inventory Editor.
 """
 import os
 from pathlib import Path
 import sys
 import time
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Skip global hotkey registration during automated screenshot capture while
+# keeping native Windows font rendering (do NOT use offscreen, which lacks fonts).
+os.environ["PYTEST_CURRENT_TEST"] = "capture_screenshots"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PyQt6.QtWidgets import QApplication
-from PyQt6.QtCore import Qt
 from src.config import DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH
 from src.ui.main_window import MainWindow
 
-def capture_all():
-    app = QApplication.instance() or QApplication(sys.argv)
-    
-    win = MainWindow()
-    win.resize(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT)
-    win.show()
+
+def _settle(app: QApplication, delay: float = 0.08) -> None:
+    app.processEvents()
+    time.sleep(delay)
     app.processEvents()
 
-    # Load savegame if exists
-    save_path = Path(r"C:\Program Files (x86)\Steam\userdata\1121263014\322920\remote\tHPsave.sav")
-    if save_path.exists():
-        win._load_savegame(save_path)
-        app.processEvents()
+
+def capture_all() -> None:
+    app = QApplication.instance() or QApplication(sys.argv)
+
+    win = MainWindow()
+    win.resize(1440, 960)
+    win.show()
+    _settle(app, 0.15)
+
+    # Ensure inventory screenshot shows a realistic loadout (in memory only, never saved)
+    if not win.inventory_manager.items:
+        for item_id, slot, qty in [
+            (346, 2, 1),   # .700 Rifle
+            (350, 8, 20),  # .700 Ammo
+            (181, 5, 1),   # Scope
+            (369, 3, 1),   # Crossbow
+            (370, 9, 30),  # Bolts
+            (352, 4, 1),   # Machete
+            (165, 11, 5),  # Medkit
+            (365, 12, 1),  # Binoculars / Tool
+            (384, 1, 1),   # Massacre Shotgun
+            (351, 1, 25),  # Ammo
+            (367, 1, 1),   # Tactical Axe
+            (366, 1, 1),   # Transmitter
+            (372, 1, 1),   # 5.56 Rifle
+            (373, 1, 60),  # 5.56 Ammo
+        ]:
+            if win.inventory_manager.db.get_item_info(item_id):
+                win.inventory_manager.add_item(item_id, slot)
+        win.inventory_manager.apply_clothing_set("xenocorps", False)
+        win.inventory_manager._is_modified = False
+        win.scene.refresh_items()
+        _settle(app, 0.1)
 
     out_dir = Path("assets/images")
     out_dir.mkdir(parents=True, exist_ok=True)
-    current_artifacts_dir = Path(r"C:\Users\timon\.gemini\antigravity\brain\53ea3ae3-9324-46d8-9601-d8e86aedfaab")
 
     # 1. Page 1: Inventory - Equipment Tab
     win._switch_page("inventory")
     win.scene.switch_tab("equipment")
-    app.processEvents()
-    time.sleep(0.1)
-    app.processEvents()
+    _settle(app)
     pix_inv = win.grab()
     pix_inv.save(str(out_dir / "screenshot_page_inventory.png"))
     pix_inv.save(str(out_dir / "screenshot_equipment.png"))
-    if current_artifacts_dir.exists():
-        pix_inv.save(str(current_artifacts_dir / "screenshot_page_inventory.png"))
-        pix_inv.save(str(current_artifacts_dir / "screenshot_equipment.png"))
-    print("Saved inventory equipment screenshot.")
+    print("Saved screenshot_page_inventory.png")
 
-    # 1b. Page 1: Inventory - Clothing Tab (Male Silhouette)
-    win.inventory_manager.avatar = 1000000
-    win.scene.update_doll()
+    # 1b. Page 1: Inventory - Clothing Tab
     win.scene.switch_tab("clothing")
-    app.processEvents()
-    time.sleep(0.1)
-    app.processEvents()
-    pix_cloth_male = win.grab()
-    pix_cloth_male.save(str(out_dir / "screenshot_clothing_male.png"))
-    if current_artifacts_dir.exists():
-        pix_cloth_male.save(str(current_artifacts_dir / "screenshot_clothing_male.png"))
-    print("Saved clothing tab male screenshot.")
+    _settle(app)
+    win.grab().save(str(out_dir / "screenshot_clothing.png"))
+    print("Saved screenshot_clothing.png")
 
-    # 1c. Page 1: Inventory - Clothing Tab (Female Silhouette)
-    win.inventory_manager.avatar = 1000002
-    win.scene.update_doll()
-    win.scene.switch_tab("clothing")
-    app.processEvents()
-    time.sleep(0.1)
-    app.processEvents()
-    pix_cloth_female = win.grab()
-    pix_cloth_female.save(str(out_dir / "screenshot_clothing.png"))
-    pix_cloth_female.save(str(out_dir / "screenshot_clothing_female.png"))
-    if current_artifacts_dir.exists():
-        pix_cloth_female.save(str(current_artifacts_dir / "screenshot_clothing.png"))
-        pix_cloth_female.save(str(current_artifacts_dir / "screenshot_clothing_female.png"))
-    print("Saved clothing tab female screenshot.")
+    # 1c. Page 1: Inventory - Image-first Outfit Menu popup
+    from src.ui.outfit_menu import OutfitMenu
 
-    # 1c. Page 1: Inventory - Catalog Drawer Open
+    outfit_menu = OutfitMenu(
+        active_set="xenocorps",
+        move_to_bp_checked=True,
+        parent=win,
+    )
+    outfit_menu.adjustSize()
+    outfit_menu.show()
+    _settle(app, 0.12)
+    outfit_menu.grab().save(str(out_dir / "screenshot_outfit_menu.png"))
+    outfit_menu.close()
+    _settle(app)
+    print("Saved screenshot_outfit_menu.png")
+
+    # 1d. Page 1: Inventory - Catalog Drawer Open
     win.scene.switch_tab("equipment")
     if not win.catalog_drawer.isVisible():
         win._toggle_catalog()
-    app.processEvents()
-    time.sleep(0.1)
-    app.processEvents()
-    pix_cat = win.grab()
-    pix_cat.save(str(out_dir / "screenshot_catalog.png"))
-    if current_artifacts_dir.exists():
-        pix_cat.save(str(current_artifacts_dir / "screenshot_catalog.png"))
-    print("Saved catalog drawer screenshot.")
-
-    # Close catalog drawer for subsequent screenshots
+    _settle(app)
+    win.grab().save(str(out_dir / "screenshot_catalog.png"))
+    print("Saved screenshot_catalog.png")
     if win.catalog_drawer.isVisible():
         win._toggle_catalog()
-    app.processEvents()
+    _settle(app)
 
-    # 2. Page 2: Character Selection
-    win._switch_page("character")
-    app.processEvents()
-    time.sleep(0.1)
-    app.processEvents()
-    pix_char = win.grab()
-    pix_char.save(str(out_dir / "screenshot_page_character.png"))
-    if current_artifacts_dir.exists():
-        pix_char.save(str(current_artifacts_dir / "screenshot_page_character.png"))
-    print("Saved character screenshot.")
-
-    # 3. Page 3: Map & Spawn Points
+    # 2. Page 2: Map & Spawn Points
     win._switch_page("map")
-    app.processEvents()
-
-    # Step A: Place green player marker at Sir Arthur's Folly
-    win.map_view.set_player_marker_position(440.0, -1451.0)
-    # Step B: Select The Great Egg purely for preview (red reticle)
-    win.map_view.select_camp("the_great_egg", emit_signal=True)
-    app.processEvents()
-    time.sleep(0.1)
-    app.processEvents()
-
-    pix_map_prev = win.grab()
-    pix_map_prev.save(str(out_dir / "screenshot_page_map_preview.png"))
-    if current_artifacts_dir.exists():
-        pix_map_prev.save(str(current_artifacts_dir / "screenshot_page_map_preview.png"))
-    print("Saved map preview screenshot.")
-
-    # Step C: Commit spawn point
-    win.map_view.btn_set_spawn.click()
-    app.processEvents()
-    time.sleep(0.1)
-    app.processEvents()
-
-    pix_map = win.grab()
-    pix_map.save(str(out_dir / "screenshot_page_map.png"))
-    if current_artifacts_dir.exists():
-        pix_map.save(str(current_artifacts_dir / "screenshot_page_map.png"))
-    print("Saved map committed screenshot.")
-
-    # Step D: Map Fog Mode - Island Revealed (Organisch)
-    win.map_view.btn_fog_island.click()
+    _settle(app, 0.15)
     win.map_view.fit_island_in_view()
-    app.processEvents()
-    time.sleep(0.1)
-    app.processEvents()
-    pix_island = win.grab()
-    pix_island.save(str(out_dir / "screenshot_map_island.png"))
-    if current_artifacts_dir.exists():
-        pix_island.save(str(current_artifacts_dir / "screenshot_map_island.png"))
-    print("Saved map island revealed screenshot.")
+    _settle(app)
+    win.grab().save(str(out_dir / "screenshot_page_map.png"))
+    print("Saved screenshot_page_map.png")
 
-    # Step E: Map Fog Mode - Block 64x64
-    win.map_view.btn_fog_box.click()
-    app.processEvents()
-    time.sleep(0.1)
-    app.processEvents()
-    pix_box = win.grab()
-    pix_box.save(str(out_dir / "screenshot_map_box.png"))
-    if current_artifacts_dir.exists():
-        pix_box.save(str(current_artifacts_dir / "screenshot_map_box.png"))
-    print("Saved map box revealed screenshot.")
+    # Fog of War modes (Island, Block 64x64, Reset)
+    if hasattr(win.map_view, "btn_fog_island"):
+        win.map_view.btn_fog_island.click()
+        win.map_view.fit_island_in_view()
+        _settle(app)
+        win.grab().save(str(out_dir / "screenshot_map_island.png"))
+        print("Saved screenshot_map_island.png")
 
-    # Step F: Map View Toggle - Fog Hidden (Freie 4K-Sicht)
-    win.map_view.btn_fog_toggle.click()
-    app.processEvents()
-    time.sleep(0.1)
-    app.processEvents()
-    pix_nofog = win.grab()
-    pix_nofog.save(str(out_dir / "screenshot_map_no_fog.png"))
-    if current_artifacts_dir.exists():
-        pix_nofog.save(str(current_artifacts_dir / "screenshot_map_no_fog.png"))
-    print("Saved map no fog (unobstructed) screenshot.")
+        win.map_view.btn_fog_box.click()
+        _settle(app)
+        win.grab().save(str(out_dir / "screenshot_map_box.png"))
+        print("Saved screenshot_map_box.png")
 
-    # Re-enable fog visibility for next step
-    win.map_view.btn_fog_toggle.click()
-    app.processEvents()
+        win.map_view.btn_fog_reset.click()
+        _settle(app)
+        win.grab().save(str(out_dir / "screenshot_map_reset.png"))
+        print("Saved screenshot_map_reset.png")
 
-    # Step G: Map Fog Mode - Fog Reset
-    win.map_view.btn_fog_reset.click()
-    app.processEvents()
-    time.sleep(0.1)
-    app.processEvents()
-    pix_reset = win.grab()
-    pix_reset.save(str(out_dir / "screenshot_map_reset.png"))
-    if current_artifacts_dir.exists():
-        pix_reset.save(str(current_artifacts_dir / "screenshot_map_reset.png"))
-    print("Saved map fog reset screenshot.")
+        # Restore organic island mode
+        win.map_view.btn_fog_island.click()
+        _settle(app)
 
-    # 4. Page 4: Player & World Settings (Reset to Island mode first)
-    win.map_view.btn_fog_island.click()
+    # 3. Page 3: Profil (Character + Attributes + Blueprints + Savegame Info)
     win._switch_page("player_world")
-    app.processEvents()
-    time.sleep(0.1)
-    app.processEvents()
-    pix_pw = win.grab()
-    pix_pw.save(str(out_dir / "screenshot_page_player_world.png"))
-    if current_artifacts_dir.exists():
-        pix_pw.save(str(current_artifacts_dir / "screenshot_page_player_world.png"))
-    print("Saved player_world screenshot.")
+    _settle(app, 0.12)
+    pix_prof = win.grab()
+    pix_prof.save(str(out_dir / "screenshot_page_profile.png"))
+    pix_prof.save(str(out_dir / "screenshot_page_player_world.png"))
+    print("Saved screenshot_page_profile.png")
+
+    # 4. Page 4: Live-Cheats (12 Cheats, Dino-ESP, Live World & Weather, Live Player Stats)
+    win._switch_page("cheats")
+    _settle(app, 0.12)
+    win.grab().save(str(out_dir / "screenshot_page_cheats.png"))
+    print("Saved screenshot_page_cheats.png")
+
+    win.close()
+    _settle(app)
+
 
 if __name__ == "__main__":
     capture_all()

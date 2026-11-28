@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from PyQt6.QtCore import QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QPainter, QPen
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QWidget
 
 from ..core.dino_esp import (
@@ -21,6 +21,7 @@ from ..core.dino_esp import (
     project_world_to_screen,
 )
 from ..core.trainer_memory import ProcessHandle
+from .map.chest_loot_popup import resolve_item_visual
 
 
 _UNSET = object()
@@ -58,12 +59,27 @@ class DinoEspOverlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
 
         self._font = QFont("Segoe UI", 9, QFont.Weight.Bold)
-        self._item_font = QFont("Segoe UI", 8, QFont.Weight.Medium)
+        self._item_font = QFont("Segoe UI", 7, QFont.Weight.Bold)
         self._hud_font = QFont("Segoe UI", 9, QFont.Weight.DemiBold)
+        self._icon_cache: dict[tuple[int, str], Optional[QPixmap]] = {}
 
         self._timer = QTimer(self)
         self._timer.setInterval(16)  # ~60 FPS
         self._timer.timeout.connect(self._tick)
+
+    def _get_cached_item_icon(self, item_id: int, raw_name: str) -> Optional[QPixmap]:
+        key = (item_id, raw_name)
+        if key not in self._icon_cache:
+            _, pm = resolve_item_visual(item_id, raw_name)
+            if pm is not None and not pm.isNull():
+                self._icon_cache[key] = pm.scaled(
+                    30, 30,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+            else:
+                self._icon_cache[key] = None
+        return self._icon_cache[key]
 
     def set_options(
         self,
@@ -304,55 +320,79 @@ class DinoEspOverlay(QWidget):
                 visible_chests += 1
 
                 p.setFont(self._font)
-                header = f"Kiste ({len(chest.items)}) [{int(round(chest.distance))}m]"
-                if self._show_chest_contents and chest.items:
-                    lines = list(chest.items[:8])
-                    if len(chest.items) > 8:
-                        lines.append(f"+{len(chest.items) - 8} weitere...")
-                    max_w = max(
-                        fm.horizontalAdvance(header),
-                        *(item_fm.horizontalAdvance(f"• {ln}") for ln in lines),
-                    )
-                    card_w = max_w + 14
+                entries = (
+                    chest.item_entries
+                    if getattr(chest, "item_entries", None)
+                    else tuple((0, s, 1) for s in chest.items)
+                )
+                header = f"Kiste ({len(entries)}) [{int(round(chest.distance))}m]"
+                if self._show_chest_contents and entries:
+                    shown = entries[:8]
+                    tile_sz = 34
+                    gap = 4
+                    pad = 6
+                    cols = min(4, len(shown))
+                    rows = (len(shown) + cols - 1) // cols
+                    grid_w = cols * tile_sz + (cols - 1) * gap
+                    grid_h = rows * tile_sz + (rows - 1) * gap
+                    header_w = fm.horizontalAdvance(header)
                     header_h = fm.height() + 4
-                    line_h = item_fm.height() + 1
-                    card_h = header_h + 4 + len(lines) * line_h + 4
+                    card_w = max(header_w, grid_w) + pad * 2
+                    card_h = header_h + 4 + grid_h + pad
                     card_rect = QRectF(sx - card_w / 2.0, label_y - card_h, card_w, card_h)
 
                     p.setPen(QPen(chest_col, 1.2))
-                    p.setBrush(QColor(12, 20, 28, 205))
+                    p.setBrush(QColor(17, 19, 21, 220))
                     p.drawRoundedRect(card_rect, 5.0, 5.0)
 
                     p.setPen(QColor("#A5F3FC"))
-                    header_rect = QRectF(card_rect.left() + 6, card_rect.top() + 2, card_w - 12, header_h)
+                    header_rect = QRectF(card_rect.left() + pad, card_rect.top() + 2, card_w - pad * 2, header_h)
                     p.drawText(header_rect, Qt.AlignmentFlag.AlignCenter, header)
 
-                    p.setPen(QPen(QColor(34, 211, 238, 90), 1.0))
-                    sep_y = card_rect.top() + header_h + 2
-                    p.drawLine(
-                        int(card_rect.left() + 5),
-                        int(sep_y),
-                        int(card_rect.right() - 5),
-                        int(sep_y),
-                    )
+                    p.setPen(QPen(QColor(91, 164, 164, 100), 1.0))
+                    sep_y = card_rect.top() + header_h + 1
+                    p.drawLine(int(card_rect.left() + 5), int(sep_y), int(card_rect.right() - 5), int(sep_y))
 
+                    start_x = card_rect.left() + (card_w - grid_w) / 2.0
+                    start_y = sep_y + 4
                     p.setFont(self._item_font)
-                    p.setPen(QColor("#E0F2FE"))
-                    cur_y = sep_y + 3
-                    for ln in lines:
-                        ln_rect = QRectF(card_rect.left() + 7, cur_y, card_w - 14, line_h)
-                        p.drawText(
-                            ln_rect,
-                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                            f"• {ln}",
-                        )
-                        cur_y += line_h
+                    for idx, (iid, raw_name, qty) in enumerate(shown):
+                        r = idx // cols
+                        c = idx % cols
+                        tx = start_x + c * (tile_sz + gap)
+                        ty = start_y + r * (tile_sz + gap)
+                        tile_rect = QRectF(tx, ty, tile_sz, tile_sz)
+
+                        p.setPen(QPen(QColor(47, 53, 60, 220), 1.0))
+                        p.setBrush(QColor(24, 27, 30, 235))
+                        p.drawRoundedRect(tile_rect, 4.0, 4.0)
+
+                        pm = self._get_cached_item_icon(iid, raw_name)
+                        if pm is not None:
+                            px_x = tx + (tile_sz - pm.width()) / 2.0
+                            px_y = ty + (tile_sz - pm.height()) / 2.0
+                            p.drawPixmap(int(round(px_x)), int(round(px_y)), pm)
+                        else:
+                            short_txt = raw_name[:5]
+                            p.setPen(QColor("#A6B0BA"))
+                            p.drawText(tile_rect, Qt.AlignmentFlag.AlignCenter, short_txt)
+
+                        if qty > 1:
+                            q_txt = f"×{qty}"
+                            qw = item_fm.horizontalAdvance(q_txt) + 5
+                            qh = item_fm.height() + 1
+                            q_rect = QRectF(tile_rect.right() - qw - 1, tile_rect.bottom() - qh - 1, qw, qh)
+                            p.setPen(Qt.PenStyle.NoPen)
+                            p.setBrush(QColor(17, 19, 21, 225))
+                            p.drawRoundedRect(q_rect, 2.0, 2.0)
+                            p.setPen(QColor("#DFA03A"))
+                            p.drawText(q_rect, Qt.AlignmentFlag.AlignCenter, q_txt)
                 else:
                     tw = fm.horizontalAdvance(header) + 10
                     th = fm.height() + 4
                     pill = QRectF(sx - tw / 2.0, label_y - th, tw, th)
                     p.setPen(QPen(chest_col, 1.2))
-                    p.setBrush(QColor(12, 20, 28, 195))
+                    p.setBrush(QColor(17, 19, 21, 210))
                     p.drawRoundedRect(pill, 4.0, 4.0)
                     p.setPen(QColor("#A5F3FC"))
                     p.drawText(pill, Qt.AlignmentFlag.AlignCenter, header)
@@ -369,9 +409,9 @@ class DinoEspOverlay(QWidget):
         hw = hud_fm.horizontalAdvance(hud_text) + 16
         hh = hud_fm.height() + 8
         hud_rect = QRectF(14, 14, hw, hh)
-        p.setPen(QPen(QColor("#10B981"), 1.0))
-        p.setBrush(QColor(15, 19, 26, 195))
-        p.drawRoundedRect(hud_rect, 6.0, 6.0)
-        p.setPen(QColor("#E5E7EB"))
+        p.setPen(QPen(QColor("#5BA4A4"), 1.0))
+        p.setBrush(QColor(17, 19, 21, 210))
+        p.drawRoundedRect(hud_rect, 5.0, 5.0)
+        p.setPen(QColor("#EAECEF"))
         p.drawText(hud_rect, Qt.AlignmentFlag.AlignCenter, hud_text)
         p.end()

@@ -67,23 +67,23 @@ class CatalogListWidget(QListWidget):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setStyleSheet("""
             QListWidget {
-                background-color: #13161C;
+                background-color: #111315;
                 border: none;
                 outline: none;
                 padding: 0px;
             }
             QScrollBar:vertical {
-                background: #13161C;
+                background: #111315;
                 width: 8px;
                 margin: 0px;
             }
             QScrollBar::handle:vertical {
-                background: #252B35;
+                background: #2F353C;
                 border-radius: 4px;
                 min-height: 20px;
             }
             QScrollBar::handle:vertical:hover {
-                background: #38BDF8;
+                background: #DFA03A;
             }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
                 height: 0px;
@@ -164,54 +164,54 @@ class ItemCatalogDrawer(QFrame):
         self.setObjectName("ItemCatalogDrawer")
         self.setStyleSheet("""
             QFrame#ItemCatalogDrawer {
-                background-color: #13161C;
-                border-left: 1px solid #232832;
+                background-color: #111315;
+                border-left: 1px solid #2F353C;
             }
             QLabel {
-                color: #ECEFF4;
+                color: #EAECEF;
             }
             QLineEdit {
-                background-color: #1A1F26;
-                color: #ECEFF4;
-                border: 1px solid #2B313C;
+                background-color: #14171A;
+                color: #EAECEF;
+                border: 1px solid #2F353C;
                 border-radius: 4px;
                 padding: 6px 10px;
                 font-family: 'Segoe UI';
                 font-size: 11px;
             }
             QLineEdit:focus {
-                border: 1px solid #38BDF8;
+                border: 1px solid #DFA03A;
             }
             QPushButton.chip {
-                background-color: #1A1F26;
-                color: #8C9BB0;
-                border: 1px solid #2B313C;
+                background-color: #181B1E;
+                color: #A6B0BA;
+                border: 1px solid #2F353C;
                 border-radius: 4px;
                 padding: 4px 6px;
                 font-family: 'Segoe UI';
                 font-size: 10px;
-                font-weight: bold;
+                font-weight: 600;
             }
             QPushButton.chip:hover {
-                background-color: #22272E;
-                color: #ECEFF4;
-                border-color: #38BDF8;
+                background-color: #212529;
+                color: #EAECEF;
+                border-color: #DFA03A;
             }
             QPushButton.chip:checked {
-                background-color: #1E2A38;
-                color: #38BDF8;
-                border: 1px solid #38BDF8;
+                background-color: #292216;
+                color: #DFA03A;
+                border: 1px solid #DFA03A;
             }
             QPushButton#btnCloseDrawer {
                 background-color: transparent;
-                color: #7D8899;
+                color: #6E7882;
                 border: none;
                 font-size: 14px;
                 font-weight: bold;
                 padding: 2px 6px;
             }
             QPushButton#btnCloseDrawer:hover {
-                color: #E74C3C;
+                color: #C95454;
             }
         """)
 

@@ -195,27 +195,28 @@ def test_player_and_world_settings_feature():
     win.show()
     app.processEvents()
 
-    # Check 5 Navigation Tabs exist
+    # Check 4 Navigation Tabs exist (Inventory, Map, Profile, Live-Cheats)
     assert hasattr(win, "btn_nav_inventory")
     assert hasattr(win, "btn_nav_character")
     assert hasattr(win, "btn_nav_map")
     assert hasattr(win, "btn_nav_player_world")
     assert hasattr(win, "btn_nav_cheats")
-    assert len(win.nav_button_group.buttons()) == 5
+    assert len(win.nav_button_group.buttons()) == 4
     assert win.btn_nav_player_world in win.nav_button_group.buttons()
 
     # Verify header does NOT contain stats input fields
     assert hasattr(win, "btn_presets")
     assert hasattr(win, "btn_clear_inventory")
 
-    # Switch to Page 3 ("player_world")
+    # Switch to Page 2 ("profile" / "player_world")
     win._switch_page("player_world")
     app.processEvents()
-    assert win.stack.currentIndex() == 3
+    assert win.stack.currentIndex() == 2
     assert win.btn_nav_player_world.isChecked() is True
 
     pw_view = win.player_world_view
     assert pw_view is not None
+    assert not hasattr(pw_view, "card_world")
 
     # Test Tile A (Player Attributes)
     assert pw_view.spn_tokens.maximum() == 99999999
@@ -223,19 +224,19 @@ def test_player_and_world_settings_feature():
     assert win.inventory_manager.tokens == 50000
 
     # Quick button: Max tokens
-    btn_max_tok = next((b for b in pw_view.findChildren(QPushButton) if "999.999" in b.text()), None)
+    btn_max_tok = next((b for b in pw_view.card_player.findChildren(QPushButton) if b.text() == "Max"), None)
     assert btn_max_tok is not None
     btn_max_tok.click()
     assert win.inventory_manager.tokens == 999999
 
     # Max XP button
-    btn_max_xp = next((b for b in pw_view.findChildren(QPushButton) if "Max Level" in b.text()), None)
+    btn_max_xp = next((b for b in pw_view.card_player.findChildren(QPushButton) if "Lv. 50" in b.text()), None)
     assert btn_max_xp is not None
     btn_max_xp.click()
     assert win.inventory_manager.xp == 1500000.0
 
     # Heal button
-    btn_heal = next((b for b in pw_view.findChildren(QPushButton) if "3500" in b.text()), None)
+    btn_heal = next((b for b in pw_view.card_player.findChildren(QPushButton) if "Heilen" in b.text()), None)
     assert btn_heal is not None
     btn_heal.click()
     assert win.inventory_manager.player_health == 3500.0
@@ -249,7 +250,7 @@ def test_player_and_world_settings_feature():
     assert win.inventory_manager.seen_intro is True
 
     # Test Tile B (Unlocked Items)
-    btn_unlock_all = next((b for b in pw_view.findChildren(QPushButton) if "Alle freischalten" in b.text()), None)
+    btn_unlock_all = next((b for b in pw_view.findChildren(QPushButton) if "Alle aktivieren" in b.text()), None)
     assert btn_unlock_all is not None
     btn_unlock_all.click()
     assert win.inventory_manager.is_item_unlocked(1017) is True
@@ -266,27 +267,6 @@ def test_player_and_world_settings_feature():
     chk_1017 = pw_view.unlocked_checkboxes[1017]
     chk_1017.setChecked(True)
     assert win.inventory_manager.is_item_unlocked(1017) is True
-
-    # Test Tile C (World Settings)
-    # Time spinbox / slider sync
-    pw_view.spn_time.setValue(6.0)
-    assert pw_view.slider_time.value() == 600
-    assert win.inventory_manager.time_of_day == 6.0
-
-    pw_view.slider_time.setValue(1800)
-    assert pw_view.spn_time.value() == 18.0
-    assert win.inventory_manager.time_of_day == 18.0
-
-    # Quick preset buttons for Time
-    btn_noon = next((b for b in pw_view.findChildren(QPushButton) if "Mittag" in b.text()), None)
-    assert btn_noon is not None
-    btn_noon.click()
-    assert win.inventory_manager.time_of_day == 12.0
-
-    # Severity spinbox / slider sync
-    pw_view.spn_severity.setValue(1.5)
-    assert pw_view.slider_severity.value() == 150
-    assert win.inventory_manager.weather_severity == 1.5
 
     # Test Tile D (Savegame-Verwaltung & Datei-Info)
     assert hasattr(pw_view, "card_savegame")

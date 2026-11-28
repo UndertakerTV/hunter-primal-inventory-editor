@@ -11,90 +11,25 @@ from PyQt6.QtCore import QEvent, QObject
 from PyQt6.QtGui import QColor, QPalette
 from PyQt6.QtWidgets import QApplication, QWidget
 
+from ..theme import (
+    ACCENT,
+    ACCENT_INK,
+    BG_ELEVATED,
+    BG_GROUND,
+    BG_INPUT,
+    BG_SURFACE,
+    DANGER,
+    INK_MUTED,
+    INK_PRIMARY,
+    LIVE,
+    build_dialog_stylesheet,
+)
+
 # Window attribute IDs for Windows 10/11 immersive dark mode
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19
 
-DIALOG_STYLESHEET = """
-QMessageBox, QDialog {
-    background-color: #12151A;
-    color: #E0E6ED;
-}
-
-QMessageBox QLabel, QDialog QLabel {
-    color: #E0E6ED;
-}
-
-QMessageBox QPushButton, QDialog QPushButton {
-    background-color: #2B313C;
-    color: #FFFFFF;
-    border: 1px solid #35495E;
-    border-radius: 4px;
-    padding: 6px 16px;
-    min-width: 70px;
-}
-
-QMessageBox QPushButton:hover, QDialog QPushButton:hover {
-    background-color: #35495E;
-}
-
-QMessageBox QPushButton:pressed, QDialog QPushButton:pressed {
-    background-color: #1E232B;
-}
-
-QMessageBox QPushButton:focus, QDialog QPushButton:focus {
-    border: 1px solid #2ECC71;
-}
-
-/* Specific styling for QInputDialog & controls within QDialogs */
-QDialog QLineEdit, QInputDialog QLineEdit {
-    background-color: #1A1F26;
-    color: #E0E6ED;
-    border: 1px solid #35495E;
-    border-radius: 4px;
-    padding: 5px 8px;
-    selection-background-color: #2ECC71;
-    selection-color: #FFFFFF;
-}
-
-QDialog QLineEdit:focus, QInputDialog QLineEdit:focus {
-    border: 1px solid #2ECC71;
-}
-
-QDialog QComboBox, QInputDialog QComboBox {
-    background-color: #1A1F26;
-    color: #E0E6ED;
-    border: 1px solid #35495E;
-    border-radius: 4px;
-    padding: 5px 8px;
-}
-
-QDialog QComboBox:focus, QInputDialog QComboBox:focus {
-    border: 1px solid #2ECC71;
-}
-
-QDialog QComboBox QAbstractItemView, QInputDialog QComboBox QAbstractItemView {
-    background-color: #1A1F26;
-    color: #E0E6ED;
-    selection-background-color: #2B313C;
-    selection-color: #FFFFFF;
-    border: 1px solid #35495E;
-}
-
-QDialog QSpinBox, QInputDialog QSpinBox,
-QDialog QDoubleSpinBox, QInputDialog QDoubleSpinBox {
-    background-color: #1A1F26;
-    color: #E0E6ED;
-    border: 1px solid #35495E;
-    border-radius: 4px;
-    padding: 4px 6px;
-}
-
-QDialog QSpinBox:focus, QInputDialog QSpinBox:focus,
-QDialog QDoubleSpinBox:focus, QInputDialog QDoubleSpinBox:focus {
-    border: 1px solid #2ECC71;
-}
-"""
+DIALOG_STYLESHEET = build_dialog_stylesheet()
 
 
 def enable_dark_title_bar(window: QWidget) -> bool:
@@ -126,25 +61,25 @@ def get_dark_palette() -> QPalette:
     even if Windows is configured in Light Mode.
     """
     palette = QPalette()
-    palette.setColor(QPalette.ColorRole.Window, QColor("#12151A"))
-    palette.setColor(QPalette.ColorRole.WindowText, QColor("#E0E6ED"))
-    palette.setColor(QPalette.ColorRole.Base, QColor("#1A1F26"))
-    palette.setColor(QPalette.ColorRole.AlternateBase, QColor("#222831"))
-    palette.setColor(QPalette.ColorRole.ToolTipBase, QColor("#1A1F26"))
-    palette.setColor(QPalette.ColorRole.ToolTipText, QColor("#E0E6ED"))
-    palette.setColor(QPalette.ColorRole.Text, QColor("#E0E6ED"))
-    palette.setColor(QPalette.ColorRole.Button, QColor("#2B313C"))
-    palette.setColor(QPalette.ColorRole.ButtonText, QColor("#FFFFFF"))
-    palette.setColor(QPalette.ColorRole.Highlight, QColor("#2ECC71"))
-    palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#FFFFFF"))
+    palette.setColor(QPalette.ColorRole.Window, QColor(BG_GROUND))
+    palette.setColor(QPalette.ColorRole.WindowText, QColor(INK_PRIMARY))
+    palette.setColor(QPalette.ColorRole.Base, QColor(BG_INPUT))
+    palette.setColor(QPalette.ColorRole.AlternateBase, QColor(BG_SURFACE))
+    palette.setColor(QPalette.ColorRole.ToolTipBase, QColor(BG_SURFACE))
+    palette.setColor(QPalette.ColorRole.ToolTipText, QColor(INK_PRIMARY))
+    palette.setColor(QPalette.ColorRole.Text, QColor(INK_PRIMARY))
+    palette.setColor(QPalette.ColorRole.Button, QColor(BG_ELEVATED))
+    palette.setColor(QPalette.ColorRole.ButtonText, QColor(INK_PRIMARY))
+    palette.setColor(QPalette.ColorRole.Highlight, QColor(ACCENT))
+    palette.setColor(QPalette.ColorRole.HighlightedText, QColor(ACCENT_INK))
 
     # Auxiliary roles for consistent dark contrast
-    palette.setColor(QPalette.ColorRole.BrightText, QColor("#FF6B6B"))
-    palette.setColor(QPalette.ColorRole.Link, QColor("#5DADE2"))
-    palette.setColor(QPalette.ColorRole.LinkVisited, QColor("#A569BD"))
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, QColor("#5A6270"))
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor("#5A6270"))
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, QColor("#5A6270"))
+    palette.setColor(QPalette.ColorRole.BrightText, QColor(DANGER))
+    palette.setColor(QPalette.ColorRole.Link, QColor(LIVE))
+    palette.setColor(QPalette.ColorRole.LinkVisited, QColor(ACCENT))
+    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, QColor(INK_MUTED))
+    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor(INK_MUTED))
+    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, QColor(INK_MUTED))
 
     return palette
 

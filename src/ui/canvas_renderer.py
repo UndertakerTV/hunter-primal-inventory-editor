@@ -10,17 +10,17 @@ from ..core.item import InventoryItem
 
 
 def draw_tab_button(painter: QPainter, rect: QRectF, text: str, is_active: bool):
-    """Draw tactical tab switcher button on canvas."""
+    """Draw Console-styled tab switcher button on canvas (Field Amber active)."""
     if is_active:
-        painter.setBrush(QBrush(QColor(192, 57, 43, 230)))
-        painter.setPen(QPen(QColor(231, 76, 60), 1.5))
+        painter.setBrush(QBrush(QColor("#DFA03A")))
+        painter.setPen(QPen(QColor("#DFA03A"), 1.0))
     else:
-        painter.setBrush(QBrush(QColor(28, 33, 41)))
-        painter.setPen(QPen(QColor(48, 56, 68), 1))
+        painter.setBrush(QBrush(QColor("#212529")))
+        painter.setPen(QPen(QColor("#2F353C"), 1.0))
 
-    painter.drawRoundedRect(rect, 3, 3)
-    painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
-    painter.setPen(QColor(255, 255, 255) if is_active else QColor(140, 152, 168))
+    painter.drawRoundedRect(rect, 4, 4)
+    painter.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
+    painter.setPen(QColor("#14120E") if is_active else QColor("#A6B0BA"))
     painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
 
 
@@ -153,31 +153,31 @@ def draw_equipment_panel(
             painter.drawLine(754, 302, 769, 302)    # Slot 20 (Schuhe)
         painter.restore()
 
-        # Outfit Box
+        # Outfit Box (Console Basalt + Field Amber, no emoji, no blue)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         outfit_box = QRectF(320, 60, 126, 60)
-        painter.setBrush(QBrush(QColor(22, 26, 33, 200)))
-        painter.setPen(QPen(QColor(38, 46, 58), 1))
-        painter.drawRoundedRect(outfit_box, 3, 3)
+        painter.setBrush(QBrush(QColor("#181B1E")))
+        painter.setPen(QPen(QColor("#2F353C"), 1))
+        painter.drawRoundedRect(outfit_box, 4, 4)
 
-        painter.setBrush(QBrush(QColor(32, 42, 56)))
-        painter.setPen(QPen(QColor(56, 75, 102), 1))
-        painter.drawRoundedRect(btn_outfit_rect, 2, 2)
-        painter.setFont(QFont("Segoe UI", 7, QFont.Weight.Bold))
-        painter.setPen(QColor(136, 192, 208))
-        painter.drawText(btn_outfit_rect, Qt.AlignmentFlag.AlignCenter, "👔 Outfit wählen ▾")
+        painter.setBrush(QBrush(QColor("#292216")))
+        painter.setPen(QPen(QColor("#DFA03A"), 1))
+        painter.drawRoundedRect(btn_outfit_rect, 3, 3)
+        painter.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
+        painter.setPen(QColor("#DFA03A"))
+        painter.drawText(btn_outfit_rect, Qt.AlignmentFlag.AlignCenter, "Outfit wählen ▾")
 
         if active_clothing_set:
             set_label = f"✓ {active_clothing_set}"
-            color = QColor(163, 190, 140)
+            color = QColor("#DFA03A")
         else:
-            set_label = "Set: Individuell"
-            color = QColor(120, 132, 148)
+            set_label = "Individuell"
+            color = QColor("#6E7882")
 
         painter.setFont(QFont("Segoe UI", 7))
         painter.setPen(color)
-        painter.drawText(QRectF(324, 94, 118, 20), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, set_label)
+        painter.drawText(QRectF(326, 94, 114, 20), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, set_label)
         painter.restore()
 
 
@@ -216,13 +216,13 @@ def draw_backpack_panel(
     for key, r in filter_rects.items():
         is_active = (active_filter == key)
         if is_active:
-            painter.setBrush(QBrush(QColor(45, 55, 70)))
-            painter.setPen(QPen(QColor(93, 173, 226), 1.2))
-            text_color = QColor(240, 248, 255)
+            painter.setBrush(QBrush(QColor("#292216")))
+            painter.setPen(QPen(QColor("#DFA03A"), 1.2))
+            text_color = QColor("#DFA03A")
         else:
-            painter.setBrush(QBrush(QColor(26, 30, 38)))
-            painter.setPen(QPen(QColor(40, 48, 58), 1))
-            text_color = QColor(130, 140, 155)
+            painter.setBrush(QBrush(QColor("#212529")))
+            painter.setPen(QPen(QColor("#2F353C"), 1))
+            text_color = QColor("#A6B0BA")
 
         painter.drawRoundedRect(r, 2, 2)
         painter.setFont(QFont("Segoe UI", 7, QFont.Weight.Bold if is_active else QFont.Weight.Normal))
@@ -274,8 +274,8 @@ def draw_backpack_panel(
     painter.drawRoundedRect(scrollbar_track_rect, 4, 4)
 
     if max_scroll_y > 0 and scrollbar_thumb_rect.isValid():
-        thumb_color = QColor(93, 173, 226, 230) if is_dragging_scrollbar else QColor(50, 60, 75, 200)
-        thumb_pen = QColor(140, 210, 255) if is_dragging_scrollbar else QColor(70, 84, 105)
+        thumb_color = QColor("#DFA03A") if is_dragging_scrollbar else QColor("#2F353C")
+        thumb_pen = QColor("#EBB14E") if is_dragging_scrollbar else QColor("#454D57")
         painter.setBrush(QBrush(thumb_color))
         painter.setPen(QPen(thumb_pen, 1))
         painter.drawRoundedRect(scrollbar_thumb_rect, 4, 4)

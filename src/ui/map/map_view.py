@@ -30,79 +30,97 @@ from ...core.dino_esp import (
 )
 from ...core.world_live import sample_terrain_height, teleport_player_to_coords
 from ..dino_skin_picker import DinoSkinPickerDialog, find_skin_spec
+from ..theme import (
+    ACCENT,
+    ACCENT_BORDER,
+    ACCENT_SOFT,
+    BG_ELEVATED,
+    BG_GROUND,
+    BG_SURFACE,
+    BORDER_DEFAULT,
+    BORDER_STRONG,
+    INK_PRIMARY,
+    INK_SECONDARY,
+    LIVE,
+    LIVE_BORDER,
+    LIVE_HOVER,
+    LIVE_SOFT,
+    RADIUS_CONTROL,
+)
 from .chest_loot_popup import ChestLootPopup
+from .dino_info_popup import DinoInfoPopup
 from .map_scene import MapScene
 
-_UNIFIED_BAR_STYLE = """
-QFrame#mapToolbar {
-    background-color: #151922;
-    border-bottom: 1px solid #242C38;
-}
-QFrame#mapFilterDrawer {
-    background-color: #12161F;
-    border-bottom: 1px solid #242C38;
-}
-QPushButton#layerPill {
-    background-color: #1C222E;
-    color: #9CA3AF;
-    border: 1px solid #2D3648;
-    border-radius: 6px;
+_UNIFIED_BAR_STYLE = f"""
+QFrame#mapToolbar {{
+    background-color: {BG_SURFACE};
+    border-bottom: 1px solid {BORDER_DEFAULT};
+}}
+QFrame#mapFilterDrawer {{
+    background-color: {BG_GROUND};
+    border-bottom: 1px solid {BORDER_DEFAULT};
+}}
+QPushButton#layerPill {{
+    background-color: {BG_ELEVATED};
+    color: {INK_SECONDARY};
+    border: 1px solid {BORDER_DEFAULT};
+    border-radius: {RADIUS_CONTROL}px;
     padding: 4px 10px;
     font-size: 11px;
-    font-weight: 600;
-}
-QPushButton#layerPill:hover {
-    color: #E5E7EB;
-    border-color: #475569;
-}
-QPushButton#layerPill:checked {
-    background-color: #16302A;
-    color: #34D399;
-    border: 1px solid #10B981;
-}
-QPushButton#specialPill {
-    background-color: #1C222E;
-    color: #9CA3AF;
-    border: 1px solid #2D3648;
-    border-radius: 6px;
+    font-weight: 500;
+}}
+QPushButton#layerPill:hover {{
+    color: {INK_PRIMARY};
+    border-color: {BORDER_STRONG};
+}}
+QPushButton#layerPill:checked {{
+    background-color: {LIVE_SOFT};
+    color: {LIVE_HOVER};
+    border: 1px solid {LIVE_BORDER};
+}}
+QPushButton#specialPill {{
+    background-color: {BG_ELEVATED};
+    color: {INK_SECONDARY};
+    border: 1px solid {BORDER_DEFAULT};
+    border-radius: {RADIUS_CONTROL}px;
     padding: 4px 10px;
     font-size: 11px;
-    font-weight: 600;
-}
-QPushButton#specialPill:hover {
-    color: #FDE68A;
-    border-color: #855A18;
-}
-QPushButton#specialPill:checked {
-    background-color: #2E2414;
-    color: #FBBF24;
-    border: 1px solid #F59E0B;
-}
-QPushButton#viewBtn {
-    background-color: #1C222E;
-    color: #CBD5E1;
-    border: 1px solid #2D3648;
-    border-radius: 5px;
+    font-weight: 500;
+}}
+QPushButton#specialPill:hover {{
+    color: {ACCENT};
+    border-color: {ACCENT_BORDER};
+}}
+QPushButton#specialPill:checked {{
+    background-color: {ACCENT_SOFT};
+    color: {ACCENT};
+    border: 1px solid {ACCENT_BORDER};
+}}
+QPushButton#viewBtn {{
+    background-color: {BG_ELEVATED};
+    color: {INK_PRIMARY};
+    border: 1px solid {BORDER_DEFAULT};
+    border-radius: {RADIUS_CONTROL}px;
     padding: 4px 9px;
     font-size: 11px;
-    font-weight: 600;
-}
-QPushButton#viewBtn:hover {
-    background-color: #263042;
-    color: #FFFFFF;
-    border-color: #4B5B78;
-}
-QPushButton#viewBtn:checked {
-    background-color: #1D314A;
-    color: #7DD3FC;
-    border: 1px solid #38BDF8;
-}
-QCheckBox {
-    color: #CBD5E1;
+    font-weight: 500;
+}}
+QPushButton#viewBtn:hover {{
+    background-color: #2A2F35;
+    color: {INK_PRIMARY};
+    border-color: {BORDER_STRONG};
+}}
+QPushButton#viewBtn:checked {{
+    background-color: {ACCENT_SOFT};
+    color: {ACCENT};
+    border: 1px solid {ACCENT_BORDER};
+}}
+QCheckBox {{
+    color: {INK_PRIMARY};
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 500;
     spacing: 5px;
-}
+}}
 """
 
 
@@ -134,6 +152,7 @@ class MapView(QWidget):
         self._live_species_filters: set[str] = set(SPECIES_META.keys())
         self._live_icon_size: int = 32
         self._active_chest_popup: Optional[ChestLootPopup] = None
+        self._active_dino_popup: Optional[DinoInfoPopup] = None
 
         self._init_ui()
         self._load_camps_data()
@@ -166,8 +185,8 @@ class MapView(QWidget):
         self._live_status_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: 700; margin-right: 4px;")
         tb_lay.addWidget(self._live_status_lbl)
 
-        # All 5 layer toggles unified in one consistent pill row
-        self._btn_live_dinos = QPushButton("🦖 Dinos")
+        # All 5 layer toggles unified in one consistent pill row (no emoji icons)
+        self._btn_live_dinos = QPushButton("Dinos")
         self._btn_live_dinos.setObjectName("layerPill")
         self._btn_live_dinos.setCheckable(True)
         self._btn_live_dinos.setChecked(self._show_live_dinos)
@@ -176,7 +195,7 @@ class MapView(QWidget):
         self._btn_live_dinos.toggled.connect(self._on_live_filter_changed)
         tb_lay.addWidget(self._btn_live_dinos)
 
-        self._btn_live_special = QPushButton("★ Spezial")
+        self._btn_live_special = QPushButton("Spezial")
         self._btn_live_special.setObjectName("specialPill")
         self._btn_live_special.setCheckable(True)
         self._btn_live_special.setChecked(self._show_live_special_only)
@@ -185,7 +204,7 @@ class MapView(QWidget):
         self._btn_live_special.toggled.connect(self._on_live_filter_changed)
         tb_lay.addWidget(self._btn_live_special)
 
-        self._btn_live_chests = QPushButton("📦 Kisten")
+        self._btn_live_chests = QPushButton("Kisten")
         self._btn_live_chests.setObjectName("layerPill")
         self._btn_live_chests.setCheckable(True)
         self._btn_live_chests.setChecked(self._show_live_chests)
@@ -194,7 +213,7 @@ class MapView(QWidget):
         self._btn_live_chests.toggled.connect(self._on_live_filter_changed)
         tb_lay.addWidget(self._btn_live_chests)
 
-        self._btn_show_camps = QPushButton("🏕 Lager")
+        self._btn_show_camps = QPushButton("Lager")
         self._btn_show_camps.setObjectName("layerPill")
         self._btn_show_camps.setCheckable(True)
         self._btn_show_camps.setChecked(self._show_camps)
@@ -203,7 +222,7 @@ class MapView(QWidget):
         self._btn_show_camps.toggled.connect(self._on_live_filter_changed)
         tb_lay.addWidget(self._btn_show_camps)
 
-        self._btn_show_player = QPushButton("🧭 Spieler")
+        self._btn_show_player = QPushButton("Spieler")
         self._btn_show_player.setObjectName("layerPill")
         self._btn_show_player.setCheckable(True)
         self._btn_show_player.setChecked(self._show_player)
@@ -223,27 +242,13 @@ class MapView(QWidget):
 
         tb_lay.addStretch(1)
 
-        # Compact View & Fog Controls on the right side of the exact same unified bar
-        btn_island = QPushButton("Insel")
+        # Single Zoom-Reset + Zoom In/Out on the right (Fog controls unified inside Filter drawer)
+        btn_island = QPushButton("Zentrieren")
         btn_island.setObjectName("viewBtn")
         btn_island.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_island.setToolTip("Ansicht auf die Insel zentrieren")
         btn_island.clicked.connect(self.fit_island_in_view)
         tb_lay.addWidget(btn_island)
-
-        btn_world = QPushButton("Weltkarte")
-        btn_world.setObjectName("viewBtn")
-        btn_world.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_world.setToolTip("Gesamte 4K-Weltkarte anzeigen")
-        btn_world.clicked.connect(self.fit_map_in_view)
-        tb_lay.addWidget(btn_world)
-
-        btn_100 = QPushButton("1:1")
-        btn_100.setObjectName("viewBtn")
-        btn_100.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_100.setToolTip("Original-Zoom (100 %)")
-        btn_100.clicked.connect(self.reset_zoom)
-        tb_lay.addWidget(btn_100)
 
         btn_zi = QPushButton("+")
         btn_zi.setObjectName("viewBtn")
@@ -258,15 +263,6 @@ class MapView(QWidget):
         btn_zo.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_zo.clicked.connect(lambda: self._zoom(0.8))
         tb_lay.addWidget(btn_zo)
-
-        self.btn_fog_toggle = QPushButton("👁 Nebel")
-        self.btn_fog_toggle.setObjectName("viewBtn")
-        self.btn_fog_toggle.setCheckable(True)
-        self.btn_fog_toggle.setChecked(self.fog_visible)
-        self.btn_fog_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_fog_toggle.setToolTip("Nebel-Vorschau auf der Karte ein-/ausblenden")
-        self.btn_fog_toggle.clicked.connect(self.toggle_fog_visibility)
-        tb_lay.addWidget(self.btn_fog_toggle)
 
         main_layout.addWidget(toolbar)
 
@@ -333,9 +329,18 @@ class MapView(QWidget):
         sep2.setStyleSheet("background-color: #2B3442;")
         dr_lay.addWidget(sep2)
 
-        fog_lbl = QLabel("Savegame-Nebel:")
-        fog_lbl.setStyleSheet("color: #9CA3AF; font-size: 11px; font-weight: 700;")
+        fog_lbl = QLabel("Nebel:")
+        fog_lbl.setStyleSheet("color: #A6B0BA; font-size: 11px; font-weight: 600;")
         dr_lay.addWidget(fog_lbl)
+
+        self.btn_fog_toggle = QPushButton("Anzeigen")
+        self.btn_fog_toggle.setObjectName("viewBtn")
+        self.btn_fog_toggle.setCheckable(True)
+        self.btn_fog_toggle.setChecked(self.fog_visible)
+        self.btn_fog_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_fog_toggle.setToolTip("Nebel-Vorschau auf der Karte ein-/ausblenden")
+        self.btn_fog_toggle.clicked.connect(self.toggle_fog_visibility)
+        dr_lay.addWidget(self.btn_fog_toggle)
 
         self.btn_fog_island = QPushButton("Insel")
         self.btn_fog_island.setObjectName("viewBtn")
@@ -367,6 +372,7 @@ class MapView(QWidget):
         self.scene.camp_clicked.connect(self._on_marker_clicked)
         self.scene.camp_context_menu.connect(self._on_camp_context_menu)
         self.scene.chest_clicked.connect(self._on_chest_clicked)
+        self.scene.dino_clicked.connect(self._on_dino_clicked)
         self.scene.live_teleport_requested.connect(self._on_live_teleport_requested)
         self.scene.live_dino_context_menu.connect(self._on_live_dino_context_menu)
 
@@ -653,6 +659,26 @@ class MapView(QWidget):
 
         self._live_status_lbl.setText(f"● Live ({len(dinos)} Dinos | {len(chests)} Kisten)")
         self._live_status_lbl.setStyleSheet("color: #34D399; font-size: 11px; font-weight: 700; margin-right: 4px;")
+
+    def _on_dino_clicked(self, dino, screen_pos) -> None:
+        if self._active_dino_popup is not None:
+            try:
+                self._active_dino_popup.close()
+            except RuntimeError:
+                pass
+            self._active_dino_popup = None
+
+        popup = DinoInfoPopup(
+            dino=dino,
+            on_teleport=self._on_live_teleport_requested,
+            on_change_skin=self._open_live_dino_skin_picker,
+            parent=self,
+        )
+        self._active_dino_popup = popup
+        popup.adjustSize()
+        pos = QPoint(int(screen_pos.x()) + 14, int(screen_pos.y()) - 20)
+        popup.move(pos)
+        popup.show()
 
     def _on_chest_clicked(self, chest, screen_pos) -> None:
         if self._active_chest_popup is not None:

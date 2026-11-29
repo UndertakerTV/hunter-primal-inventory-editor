@@ -152,3 +152,22 @@ def test_main_window_resolve_initial_savegame(qapp, monkeypatch, tmp_path):
     assert prompt_called == [2]
 
     win.close()
+
+
+def test_unreadable_drive_oserror_is_skipped(monkeypatch):
+    """Verify WinError 1005 (unrecognized filesystem on a drive like F:) does not crash startup."""
+    from pathlib import Path
+    from src.config import find_all_steam_savegames, get_steam_userdata_dirs
+
+    orig_is_dir = Path.is_dir
+
+    def flaky_is_dir(self):
+        if str(self).upper().startswith("F:"):
+            raise OSError(1005, "The volume does not contain a recognized file system", str(self))
+        return orig_is_dir(self)
+
+    monkeypatch.setattr(Path, "is_dir", flaky_is_dir)
+    dirs = get_steam_userdata_dirs()
+    assert isinstance(dirs, list)
+    saves = find_all_steam_savegames()
+    assert isinstance(saves, list)

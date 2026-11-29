@@ -204,8 +204,11 @@ def get_steam_userdata_dirs() -> list[Path]:
         Path("F:/Steam/userdata"),
     ]
     for p in standard_paths:
-        if p.is_dir() and p not in candidates:
-            candidates.append(p)
+        try:
+            if p.is_dir() and p not in candidates:
+                candidates.append(p)
+        except OSError:
+            pass
 
     return candidates
 
@@ -244,15 +247,27 @@ def find_all_steam_savegames(custom_userdata_path: Path | str | None = None) -> 
         dirs = get_steam_userdata_dirs()
 
     for udir in dirs:
-        if not udir.is_dir():
+        try:
+            if not udir.is_dir():
+                continue
+            for save_file in udir.glob("*/322920/remote/tHPsave.sav"):
+                try:
+                    resolved = save_file.resolve()
+                    if resolved not in seen and save_file.is_file():
+                        seen.add(resolved)
+                        savegames.append(save_file)
+                except OSError:
+                    continue
+        except OSError:
             continue
-        for save_file in udir.glob("*/322920/remote/tHPsave.sav"):
-            resolved = save_file.resolve()
-            if resolved not in seen and save_file.is_file():
-                seen.add(resolved)
-                savegames.append(save_file)
 
-    savegames.sort(key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True)
+    def _safe_mtime(path: Path) -> float:
+        try:
+            return path.stat().st_mtime if path.exists() else 0.0
+        except OSError:
+            return 0.0
+
+    savegames.sort(key=_safe_mtime, reverse=True)
     return savegames
 
 

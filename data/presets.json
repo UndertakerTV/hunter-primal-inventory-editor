@@ -65,5 +65,784 @@
         "health": 500
       }
     ]
+  },
+  "Alle Standard-Items (Rucksack)": {
+    "name": "Alle Standard-Items (Rucksack)",
+    "description": "71 Standard-Items im Rucksack (ohne Unreleased-Items)",
+    "created_at": "2026-12-06T16:31:24.767641",
+    "items": [
+      {
+        "item_id": 4,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 9,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 13,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 22,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 23,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 24,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 25,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 26,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 29,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 32,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 33,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 36,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 37,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 38,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 40,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 41,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 44,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 45,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 46,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 47,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 48,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 49,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 50,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 59,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 60,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 61,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 62,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 63,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 69,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 85,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 86,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 87,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 88,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 89,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 90,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 91,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 112,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 113,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 129,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 130,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 131,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 150,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 173,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 174,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 175,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 176,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 177,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 188,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 215,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 232,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 233,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 255,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 345,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 348,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 363,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 384,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1000,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1001,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1002,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1003,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1004,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1005,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1006,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1007,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1008,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1009,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1010,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1016,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1017,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1018,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1019,
+        "slot": 1,
+        "health": 500
+      }
+    ]
+  },
+  "Alle Items inkl. Unreleased (Rucksack)": {
+    "name": "Alle Items inkl. Unreleased (Rucksack)",
+    "description": "Alle 82 Items aus der Datenbank im Rucksack (inkl. Unreleased)",
+    "created_at": "2026-12-06T16:12:31.555806",
+    "items": [
+      {
+        "item_id": 4,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 5,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 9,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 10,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 11,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 13,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 22,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 23,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 24,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 25,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 26,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 29,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 32,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 33,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 36,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 37,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 38,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 40,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 41,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 44,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 45,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 46,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 47,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 48,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 49,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 50,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 59,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 60,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 61,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 62,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 63,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 69,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 85,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 86,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 87,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 88,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 89,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 90,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 91,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 112,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 113,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 118,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 129,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 130,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 131,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 150,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 173,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 174,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 175,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 176,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 177,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 188,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 215,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 222,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 232,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 233,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 255,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 344,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 345,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 348,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 363,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 384,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1000,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1001,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1002,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1003,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1004,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1005,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1006,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1007,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1008,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1009,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1010,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1011,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1012,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1013,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1014,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1015,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1016,
+        "slot": 1,
+        "health": -2
+      },
+      {
+        "item_id": 1017,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1018,
+        "slot": 1,
+        "health": 500
+      },
+      {
+        "item_id": 1019,
+        "slot": 1,
+        "health": 500
+      }
+    ]
   }
 }

@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -40,6 +41,12 @@ from ..core.dino_esp import (
     SPECIES_META,
     convert_dinos_to_special,
     teleport_dinos_to_player,
+)
+from ..core.game_patches import (
+    GAME_PATCHES,
+    detect_patch_status,
+    find_pc2_arc,
+    set_patch_enabled,
 )
 from ..core.player_live import (
     read_live_player_stats,
@@ -1293,11 +1300,170 @@ class CheatsView(QWidget):
 
         ls_root.addLayout(ls_grid)
         cards_layout.addWidget(self._live_stats_card)
+
+        # 4. Game Archive Patches (pc2.arc – auto-detected on load)
+        self._pc2_arc_path: Optional[Path] = find_pc2_arc()
+        self._patch_rows: dict[str, tuple[QLabel, QPushButton]] = {}
+        self._patches_card = QFrame()
+        self._patches_card.setObjectName("cheatCard")
+        self._patches_card.setProperty("active", False)
+        gp_root = QVBoxLayout(self._patches_card)
+        gp_root.setContentsMargins(14, 12, 14, 12)
+        gp_root.setSpacing(8)
+
+        gp_top = QHBoxLayout()
+        gp_top.setSpacing(8)
+        gp_title = QLabel("Spiel-Patches (pc2.arc)")
+        gp_title.setObjectName("cheatTitle")
+        gp_top.addWidget(gp_title)
+        gp_top.addStretch(1)
+
+        gp_browse_btn = QPushButton("pc2.arc…")
+        gp_browse_btn.setObjectName("cheatsActionBtn")
+        gp_browse_btn.setStyleSheet("padding: 2px 8px; font-size: 10px;")
+        gp_browse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        gp_browse_btn.clicked.connect(self._browse_pc2_arc)
+        gp_top.addWidget(gp_browse_btn)
+
+        gp_refresh_btn = QPushButton("Prüfen")
+        gp_refresh_btn.setObjectName("cheatsActionBtn")
+        gp_refresh_btn.setStyleSheet("padding: 2px 8px; font-size: 10px;")
+        gp_refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        gp_refresh_btn.clicked.connect(self._refresh_game_patches_ui)
+        gp_top.addWidget(gp_refresh_btn)
+        gp_root.addLayout(gp_top)
+
+        self._gp_path_lbl = QLabel()
+        self._gp_path_lbl.setObjectName("cheatDesc")
+        self._gp_path_lbl.setWordWrap(True)
+        gp_root.addWidget(self._gp_path_lbl)
+
+        for spec in GAME_PATCHES:
+            row_box = QFrame()
+            row_box.setStyleSheet(
+                f"background-color: {BG_INPUT}; border: 1px solid {BORDER_SUBTLE}; "
+                f"border-radius: {RADIUS_CONTROL}px;"
+            )
+            row_l = QHBoxLayout(row_box)
+            row_l.setContentsMargins(10, 7, 10, 7)
+            row_l.setSpacing(8)
+
+            info_col = QVBoxLayout()
+            info_col.setSpacing(2)
+            name_lbl = QLabel(spec.name)
+            name_lbl.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {INK_PRIMARY}; border: none;")
+            desc_lbl = QLabel(spec.description)
+            desc_lbl.setWordWrap(True)
+            desc_lbl.setStyleSheet(f"font-size: 10px; color: {INK_MUTED}; border: none;")
+            info_col.addWidget(name_lbl)
+            info_col.addWidget(desc_lbl)
+            row_l.addLayout(info_col, stretch=1)
+
+            status_badge = QLabel("Prüfe…")
+            status_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            status_badge.setFixedWidth(84)
+            row_l.addWidget(status_badge)
+
+            action_btn = QPushButton("Patchen")
+            action_btn.setObjectName("cheatsActionBtn")
+            action_btn.setFixedWidth(96)
+            action_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            action_btn.clicked.connect(lambda _=False, pid=spec.id: self._on_toggle_game_patch(pid))
+            row_l.addWidget(action_btn)
+
+            self._patch_rows[spec.id] = (status_badge, action_btn)
+            gp_root.addWidget(row_box)
+
+        cards_layout.addWidget(self._patches_card)
         cards_layout.addStretch(1)
 
         right_scroll.setWidget(right_content)
         workspace.addWidget(right_scroll, stretch=10)
         main_layout.addLayout(workspace, stretch=1)
+
+        self._refresh_game_patches_ui()
+
+    def _browse_pc2_arc(self) -> None:
+        start_dir = str(self._pc2_arc_path.parent) if self._pc2_arc_path else ""
+        chosen, _ = QFileDialog.getOpenFileName(
+            self, "pc2.arc auswählen", start_dir, "Archiv-Dateien (pc2.arc);;Alle Dateien (*.*)"
+        )
+        if chosen:
+            self._pc2_arc_path = Path(chosen)
+            self._refresh_game_patches_ui()
+
+    def _refresh_game_patches_ui(self) -> None:
+        if self._pc2_arc_path is None or not self._pc2_arc_path.is_file():
+            self._pc2_arc_path = find_pc2_arc()
+
+        if self._pc2_arc_path and self._pc2_arc_path.is_file():
+            self._gp_path_lbl.setText(f"Gefunden: {self._pc2_arc_path} (Spiel vor dem Patchen schließen)")
+        else:
+            self._gp_path_lbl.setText("pc2.arc nicht automatisch gefunden – bitte manuell auswählen.")
+
+        badge_styles = {
+            "patched": (
+                "Gepatcht",
+                f"background-color: {LIVE_SOFT}; color: {LIVE_HOVER}; border: 1px solid {LIVE_BORDER}; "
+                f"border-radius: {RADIUS_CONTROL}px; padding: 2px 6px; font-size: 10px; font-weight: 600;",
+            ),
+            "unpatched": (
+                "Original",
+                f"background-color: {BG_ELEVATED}; color: {INK_SECONDARY}; border: 1px solid {BORDER_DEFAULT}; "
+                f"border-radius: {RADIUS_CONTROL}px; padding: 2px 6px; font-size: 10px; font-weight: 600;",
+            ),
+            "partial": (
+                "Teilweise",
+                f"background-color: {ACCENT_SOFT}; color: {ACCENT}; border: 1px solid {ACCENT_BORDER}; "
+                f"border-radius: {RADIUS_CONTROL}px; padding: 2px 6px; font-size: 10px; font-weight: 600;",
+            ),
+            "unknown": (
+                "Unbekannt",
+                f"background-color: {DANGER_SOFT}; color: {DANGER}; border: 1px solid {DANGER_BORDER}; "
+                f"border-radius: {RADIUS_CONTROL}px; padding: 2px 6px; font-size: 10px; font-weight: 600;",
+            ),
+            "missing": (
+                "Fehlt",
+                f"background-color: {DANGER_SOFT}; color: {DANGER}; border: 1px solid {DANGER_BORDER}; "
+                f"border-radius: {RADIUS_CONTROL}px; padding: 2px 6px; font-size: 10px; font-weight: 600;",
+            ),
+        }
+
+        any_patched = False
+        for spec in GAME_PATCHES:
+            status = detect_patch_status(self._pc2_arc_path, spec.id)
+            badge, btn = self._patch_rows[spec.id]
+            label, style = badge_styles[status]
+            badge.setText(label)
+            badge.setStyleSheet(style)
+            if status == "patched":
+                any_patched = True
+                btn.setText("Zurücksetzen")
+                btn.setEnabled(True)
+            elif status in ("unpatched", "partial"):
+                btn.setText("Patchen")
+                btn.setEnabled(True)
+            else:
+                btn.setText("Patchen")
+                btn.setEnabled(False)
+
+        self._patches_card.setProperty("active", any_patched)
+        self._patches_card.style().unpolish(self._patches_card)
+        self._patches_card.style().polish(self._patches_card)
+
+    def _on_toggle_game_patch(self, patch_id: str) -> None:
+        if self._pc2_arc_path is None or not self._pc2_arc_path.is_file():
+            self._set_status("pc2.arc nicht gefunden.", is_error=True)
+            return
+        cur = detect_patch_status(self._pc2_arc_path, patch_id)
+        enable = cur != "patched"
+        try:
+            new_status = set_patch_enabled(self._pc2_arc_path, patch_id, enable)
+            self._refresh_game_patches_ui()
+            verb = "gepatcht" if new_status == "patched" else "zurückgesetzt"
+            self._set_status(f"Spiel-Patch '{patch_id}' erfolgreich {verb} (pc2.arc).")
+        except Exception as exc:
+            self._set_status(str(exc), is_error=True)
 
     def _set_status(self, text: str, is_error: bool = False) -> None:
         color = DANGER if is_error else INK_MUTED

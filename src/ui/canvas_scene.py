@@ -166,14 +166,8 @@ class CanvasScene(QGraphicsScene):
             gender=gender
         )
 
-        clothing_cats = {"shirt", "pants", "boots", "hat", "gloves", "glasses"}
         total_items = len([it for it in self.inventory_manager.items if it.slot == 1])
-        if self.backpack_category_filter == "clothing":
-            total_filtered = len([it for it in self.inventory_manager.items if it.slot == 1 and it.category in clothing_cats])
-        elif self.backpack_category_filter != "all":
-            total_filtered = len([it for it in self.inventory_manager.items if it.slot == 1 and it.category == self.backpack_category_filter])
-        else:
-            total_filtered = total_items
+        total_filtered = len(self._filter_backpack_items([it for it in self.inventory_manager.items if it.slot == 1]))
 
         draw_backpack_panel(
             painter,
@@ -202,14 +196,20 @@ class CanvasScene(QGraphicsScene):
             self.backpack_max_scroll_y
         )
 
-    def _layout_backpack(self, backpack_items: List[InventoryItem]):
+    def _filter_backpack_items(self, backpack_items: List[InventoryItem]) -> List[InventoryItem]:
+        """Filter backpack items according to the active category chip."""
         clothing_cats = {"shirt", "pants", "boots", "hat", "gloves", "glasses"}
+        tool_cats = {"equipment", "consumable", "caller"}
         if self.backpack_category_filter == "clothing":
-            filtered = [it for it in backpack_items if it.category in clothing_cats]
-        elif self.backpack_category_filter != "all":
-            filtered = [it for it in backpack_items if it.category == self.backpack_category_filter]
-        else:
-            filtered = backpack_items
+            return [it for it in backpack_items if it.category in clothing_cats]
+        if self.backpack_category_filter == "equipment":
+            return [it for it in backpack_items if it.category in tool_cats]
+        if self.backpack_category_filter != "all":
+            return [it for it in backpack_items if it.category == self.backpack_category_filter]
+        return backpack_items
+
+    def _layout_backpack(self, backpack_items: List[InventoryItem]):
+        filtered = self._filter_backpack_items(backpack_items)
 
         self.backpack_items_list = filtered
 
